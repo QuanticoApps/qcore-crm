@@ -238,6 +238,12 @@ var (
 	slugBreaks   = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
+// CleanEmail trims and lowercases an address, and reports whether it is one.
+func CleanEmail(typed string) (string, bool) {
+	email := strings.ToLower(strings.TrimSpace(typed))
+	return email, len(email) <= 254 && emailPattern.MatchString(email)
+}
+
 // createTenant provisions a new organisation named after base. It never reuses
 // one that exists.
 func (s *service) createTenant(ctx context.Context, base string) (string, error) {

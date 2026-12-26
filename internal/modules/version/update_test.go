@@ -61,3 +61,43 @@ func TestReportAndRequest(t *testing.T) {
 		t.Fatalf("a look that found nothing kept the old find: %+v", got)
 	}
 }
+
+// The newest version may be claimed only after a recent look that worked.
+func TestSure(t *testing.T) {
+	dir := t.TempDir()
+	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	steps := []struct {
+		name, lines string
+		after       time.Duration
+		sure        bool
+		failed      bool
+		newer       bool
+	}{
+		{"a checker that has not looked", "newer=known\n", 0, false, false, false},
+		{"a first look that fails", "look=failed\n", time.Minute, false, true, false},
+		{"a look that works", "looked=yes\n", 2 * time.Minute, true, false, false},
+		{"a tick without a look", "newer=known\n", 3 * time.Minute, true, false, false},
+		{"a look that fails", "look=failed\nnewer=known\n", 4 * time.Minute, false, true, false},
+		{"a tick after it", "newer=known\n", 5 * time.Minute, false, true, false},
+		{"a look that finds one", "looked=yes\nnewer_id=bbb\n", 6 * time.Minute, true, false, true},
+		{"a failed look keeps the find", "look=failed\nnewer=known\nnewer_id=bbb\n", 7 * time.Minute, false, true, true},
+		{"a look that works again", "looked=yes\n", 8 * time.Minute, true, false, false},
+		{"ticks without a look for an hour", "newer=known\n", 8*time.Minute + lookFresh, false, false, false},
+	}
+	for _, step := range steps {
+		now := start.Add(step.after)
+		if err := Report(dir, strings.NewReader(step.lines), now); err != nil {
+			t.Fatal(err)
+		}
+		got := current(Info{ID: "aaa"}, dir, now)
+		if got.Sure != step.sure || (got.LookFailed != nil) != step.failed || (got.Newer != nil) != step.newer {
+			t.Errorf("%s: %+v", step.name, got)
+		}
+	}
+	if err := Report(dir, strings.NewReader("looked=yes\n"), start); err != nil {
+		t.Fatal(err)
+	}
+	if current(Info{ID: "aaa"}, dir, start.Add(checkerQuiet)).Sure {
+		t.Error("sure with the checker stopped")
+	}
+}

@@ -31,6 +31,8 @@ Data lives in a Docker volume and stays across restarts and updates.
 
 The button works through a small checker that `./install.sh` turns on where the server has systemd. Once a minute it tells the CRM it is there, looks on GitHub every quarter of an hour, and carries out a press. It can only run `./update.sh`; the CRM itself has no access to Docker or to GitHub. Turn it off with `./update.sh checker off`, and on again with `./update.sh checker on`. Whoever can change the main line of the repository decides what an update brings in.
 
+When the checker cannot look, for example because the server is offline or its GitHub sign-in may no longer read the repository, the **Update** section says so, with the time of the last look that worked. Run `./update.sh` on the server to see what is wrong. The section says this is the newest version only after a look in the last hour that worked.
+
 `./update.sh` fetches the newest version from GitHub with the same access you cloned with, builds it while the old one keeps running, and swaps over in a few seconds. If the new version does not build or does not start, the old program is put back; your data is left as it is, and the copy saved before the update is named. It refuses to run if files in the folder have been edited.
 
 A backup holds your data and your Gmail access. Move copies off the server and keep them private. **Never run `docker compose down -v`: it erases the data.**
@@ -43,6 +45,8 @@ A backup holds your data and your Gmail access. Move copies off the server and k
 - Forgot the password: `./reset-password.sh you@example.com` on the server.
 
 There is no two-step sign-in. Use a long password, and keep the server updated.
+
+At the first sign-in and every third one after, the CRM asks each person for an email address for release emails; pressing **Sign up** sends that address, from your server, to a Jotform form kept by the makers of Quantico Core. To turn this off, put `QCORE_RELEASE_EMAILS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable.
 
 ## Gmail on a hosted CRM
 

@@ -105,9 +105,12 @@ tick() {
   }
   # Looks when asked, and otherwise every quarter of an hour.
   if [ -n "$wanted" ] || [ -z "$(find "$stamp" -mmin -15 2>/dev/null)" ]; then
-    if git fetch --quiet origin main 2>/dev/null; then
+    # A look that hangs is given up before the CRM takes the checker for stopped.
+    if timeout 100 git fetch --quiet origin main 2>/dev/null; then
       touch "$stamp"
       lines="looked=yes"$'\n'
+    else
+      lines="look=failed"$'\n'
     fi
   fi
   if [ "$wanted" = update ]; then

@@ -25,6 +25,9 @@ const (
 	AskLook   = "look"   // look on GitHub for one now
 	// checkerQuiet is how long the checker may go unheard before it counts as off.
 	checkerQuiet = 3 * time.Minute
+	// lookFresh is how long a look counts. The checker looks every quarter of an
+	// hour, so past this several looks were missed.
+	lookFresh = time.Hour
 )
 
 // Result is how the last update asked for under Account ended.
@@ -37,9 +40,11 @@ type Result struct {
 // Status is what the checker last reported.
 type Status struct {
 	Seen   time.Time `json:"seen"`             // when the checker last ran
-	Looked time.Time `json:"looked"`           // when it last looked on GitHub
+	Looked time.Time `json:"looked"`           // when it last managed to look on GitHub
 	Newer  *Info     `json:"newer,omitempty"`  // the version waiting there, if any
 	Result *Result   `json:"result,omitempty"` // how the last update ended
+	// LookFailed is when it last tried to look and could not; none once a look works.
+	LookFailed *time.Time `json:"look_failed,omitempty"`
 }
 
 func folder(dataDir string) string { return filepath.Join(dataDir, "_update") }
@@ -75,6 +80,7 @@ func readStatus(dataDir string) (Status, error) {
 // Report records what the checker found. It reads "name=value" lines:
 //
 //	looked=yes              it looked on GitHub just now
+//	look=failed             it tried to look just now and could not
 //	newer=known             what follows is all that is waiting, going by the last look
 //	newer_id, newer_date, newer_title   the version waiting there; none means this is the newest
 //	result=ok or failed, message=...     how an update ended
@@ -98,7 +104,9 @@ func Report(dataDir string, lines io.Reader, now time.Time) error {
 	}
 	status.Seen = now
 	if said["looked"] != "" {
-		status.Looked = now
+		status.Looked, status.LookFailed = now, nil
+	} else if said["look"] == "failed" {
+		status.LookFailed = &now
 	}
 	if said["looked"] != "" || said["newer"] != "" {
 		status.Newer = nil
@@ -136,6 +144,9 @@ type view struct {
 	Looked  *time.Time `json:"looked,omitempty"` // when GitHub was last looked at
 	Newer   *Info      `json:"newer,omitempty"`
 	Result  *Result    `json:"result,omitempty"`
+	// Sure says the last look worked and is recent, so no Newer means this is the newest.
+	Sure       bool       `json:"sure"`
+	LookFailed *time.Time `json:"look_failed,omitempty"` // when the last look failed, if it did
 }
 
 func current(info Info, dataDir string, now time.Time) view {
@@ -153,6 +164,8 @@ func current(info Info, dataDir string, now time.Time) view {
 		out.Newer = status.Newer
 	}
 	out.Result = status.Result
+	out.LookFailed = status.LookFailed
+	out.Sure = out.Checker && status.LookFailed == nil && now.Sub(status.Looked) < lookFresh
 	return out
 }
 

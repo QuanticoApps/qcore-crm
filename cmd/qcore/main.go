@@ -11,6 +11,7 @@ import (
 
 	"github.com/fastcrm/qcore/internal/gsync"
 	"github.com/fastcrm/qcore/internal/modules"
+	"github.com/fastcrm/qcore/internal/modules/releaseemails"
 	"github.com/fastcrm/qcore/internal/modules/signin"
 	"github.com/fastcrm/qcore/internal/modules/version"
 	"github.com/fastcrm/qcore/internal/platform"
@@ -89,7 +90,8 @@ func main() {
 		ClientID: os.Getenv("QCORE_GOOGLE_CLIENT_ID"), ClientSecret: os.Getenv("QCORE_GOOGLE_CLIENT_SECRET"),
 		Endpoint: os.Getenv("QCORE_GOOGLE_ENDPOINT"), PublicURL: url, DataDir: *dataDir,
 		Relay: os.Getenv("QCORE_GOOGLE_RELAY"),
-	}), version.Module(version.FromEnv(), *dataDir))...)
+	}), version.Module(version.FromEnv(), *dataDir),
+		releaseemails.Module(releaseemails.Address(os.Getenv("QCORE_RELEASE_EMAILS"))))...)
 	if err != nil {
 		log.Fatalf("start modules: %v", err)
 	}

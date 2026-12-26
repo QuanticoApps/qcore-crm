@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 
 PORT="${PORT:-8123}"
 FAKE_PORT=$((PORT + 1))
+LIST_PORT=$((PORT + 2))
 WORK="$(mktemp -d -t crm-verify.XXXXXX)"
 PIDS=()
 trap 'for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done; rm -rf "${WORK:?}"' EXIT
@@ -22,10 +23,13 @@ print(v)' "$1"; }
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &
 PIDS+=($!)
+# Signups for release emails go to this stand-in, never to the real list.
+python3 scripts/fake_list.py "$LIST_PORT" "$WORK/list" &
+PIDS+=($!)
 B="http://localhost:$PORT"
 serve() {
   QCORE_VERSION_ID=abc1234 QCORE_VERSION_DATE=2026-01-02T03:04:05Z QCORE_VERSION_TITLE="A change's title" \
-    QCORE_GOOGLE_ENDPOINT="http://127.0.0.1:$FAKE_PORT" \
+    QCORE_GOOGLE_ENDPOINT="http://127.0.0.1:$FAKE_PORT" QCORE_RELEASE_EMAILS="http://127.0.0.1:$LIST_PORT" \
     "$WORK/server" -datadir "$WORK/data" -addr ":$PORT" -public-url "$B" -open-signup >>"$WORK/server.log" 2>&1 &
   SERVER=$!
   PIDS+=("$SERVER")
@@ -106,8 +110,24 @@ printf 'result=failed\nmessage=Not updated: it did not build.\ndone=yes\n' | too
 [ -z "$(tool update-wanted)" ] || fail "a finished update is still wanted"
 [ "$(call "$B/v1/version" | json result.message)" = "Not updated: it did not build." ] || fail "how the update ended is not shown"
 echo "the owner asks, a key cannot, the checker is told and reports back"
+printf 'looked=yes\n' | tool update-report
+[ "$(call "$B/v1/version" | json sure)" = True ] || fail "a look that worked does not count"
+printf 'look=failed\nnewer=known\n' | tool update-report
+[ "$(call "$B/v1/version" | json sure)" = False ] || fail "the newest version is claimed after a look that failed"
+[ -n "$(call "$B/v1/version" | json look_failed)" ] || fail "a look that failed is not told"
+echo "a look that failed is told, and nothing is claimed"
 keyed "$ORG/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_rows","arguments":{"tab":"c_projects"}}}' | grep -q Small && echo "assistant reads rows"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$B/v1/auth/keys")" = 403 ] || fail "a key manages keys"
+
+echo "== release emails =="
+asks() { call -X POST "$B/v1/release-emails/signed-in" | json ask; }
+[ "$(asks) $(asks) $(asks) $(asks)" = "True False False True" ] || fail "not asked at the 1st and 4th sign-in only"
+[ ! -e "$WORK/list" ] || fail "something was sent before Sign up was pressed"
+[ "$(status "$B/v1/release-emails" -d '{"email":"not an address"}')" = 400 ] || fail "a bad address was taken"
+[ "$(call "$B/v1/release-emails" -d '{"email":"news@example.com"}' | json email)" = news@example.com ] || fail "sign-up not confirmed"
+[ "$(cat "$WORK/list")" = "q2_q2_email0=news%40example.com" ] || fail "the list got something other than the address: $(cat "$WORK/list")"
+[ "$(asks) $(asks) $(asks)" = "False False False" ] || fail "asked again after signing up"
+echo "asked every third sign-in until signed up, and only the address is sent"
 
 echo "== password reset =="
 "$WORK/server" reset-password -datadir "$WORK/data" sam@ourco.com >"$WORK/reset"

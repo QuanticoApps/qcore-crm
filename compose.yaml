@@ -14,6 +14,7 @@ services:
       QCORE_GOOGLE_CLIENT_ID: ${QCORE_GOOGLE_CLIENT_ID:-}
       QCORE_GOOGLE_CLIENT_SECRET: ${QCORE_GOOGLE_CLIENT_SECRET:-}
       QCORE_GOOGLE_RELAY: ${QCORE_GOOGLE_RELAY:-}
+      QCORE_RELEASE_EMAILS: ${QCORE_RELEASE_EMAILS:-}
     volumes:
       - data:/data
     restart: unless-stopped
