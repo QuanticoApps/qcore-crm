@@ -1,0 +1,20 @@
+# The Gmail sign-in relay as a Cloudflare Worker. See README.md.
+name = "crm-gmail-relay"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# Nothing a sign-in touches is logged.
+[observability]
+enabled = false
+
+[vars]
+# The relay's own fixed address, as registered on the Google app (no trailing slash).
+RELAY_URL = ""
+# CRM addresses that may connect, besides any CRM on the person's own computer.
+# Separate with commas: "https://crm.example.com, https://crm.other.example"
+ALLOWED_ORIGINS = ""
+
+# Secrets are never written here. Set them with:
+#   npx wrangler secret put GOOGLE_CLIENT_ID
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+# For `npx wrangler dev`, put them in .dev.vars (kept out of git).

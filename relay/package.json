@@ -1,0 +1,9 @@
+{
+  "name": "crm-gmail-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "node dev.mjs"
+  }
+}

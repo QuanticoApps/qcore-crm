@@ -1,0 +1,21 @@
+# Runs the CRM on this computer only. Data is kept in the "data" volume.
+services:
+  crm:
+    build:
+      context: .
+      args:
+        QCORE_VERSION_ID: ${QCORE_VERSION_ID:-}
+        QCORE_VERSION_DATE: ${QCORE_VERSION_DATE:-}
+        QCORE_VERSION_TITLE: ${QCORE_VERSION_TITLE:-}
+    command: ["-datadir", "/data", "-addr", ":8080", "-public-url", "http://localhost:${CRM_PORT:-8080}"]
+    ports:
+      - "127.0.0.1:${CRM_PORT:-8080}:8080"
+    environment:
+      QCORE_GOOGLE_CLIENT_ID: ${QCORE_GOOGLE_CLIENT_ID:-}
+      QCORE_GOOGLE_CLIENT_SECRET: ${QCORE_GOOGLE_CLIENT_SECRET:-}
+      QCORE_GOOGLE_RELAY: ${QCORE_GOOGLE_RELAY:-}
+    volumes:
+      - data:/data
+    restart: unless-stopped
+volumes:
+  data:

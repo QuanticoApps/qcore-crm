@@ -1,0 +1,70 @@
+# Host it
+
+You need a computer that stays on, keeps its disk, and has [Docker](https://docs.docker.com/engine/install/) with Compose. A small rented Linux server is enough.
+
+## Install
+
+1. Point a DNS record such as `crm.example.com` at the server, and open ports 80 and 443.
+2. On the server:
+
+   ```sh
+   git clone <this repository> crm && cd crm
+   ./install.sh you@example.com crm.example.com
+   ```
+
+3. Open the address and sign in with the temporary password it printed.
+
+The account is made before the address is turned on, so nobody else can claim it. The certificate is fetched and renewed for you.
+
+Cloudflare itself cannot hold this CRM: its containers start with an empty disk after they sleep.
+
+## Keep your data
+
+Data lives in a Docker volume and stays across restarts and updates.
+
+```sh
+./backup.sh                          # copies everything to backups/<time>
+./update.sh                          # brings in the newest version; saves a copy first
+```
+
+**Account** shows which version runs and, when a newer one is on GitHub, an **Update** button. The **Account** button in the top bar then says **Update Ready**. Nothing updates by itself: each update is pressed there, or run as `./update.sh` on the server. Only the owner signed in with the password can press it; a key cannot.
+
+The button works through a small checker that `./install.sh` turns on where the server has systemd. Once a minute it tells the CRM it is there, looks on GitHub every quarter of an hour, and carries out a press. It can only run `./update.sh`; the CRM itself has no access to Docker or to GitHub. Turn it off with `./update.sh checker off`, and on again with `./update.sh checker on`. Whoever can change the main line of the repository decides what an update brings in.
+
+`./update.sh` fetches the newest version from GitHub with the same access you cloned with, builds it while the old one keeps running, and swaps over in a few seconds. If the new version does not build or does not start, the old program is put back; your data is left as it is, and the copy saved before the update is named. It refuses to run if files in the folder have been edited.
+
+A backup holds your data and your Gmail access. Move copies off the server and keep them private. **Never run `docker compose down -v`: it erases the data.**
+
+## How sign-in is protected
+
+- One account. Sign-up closes once it exists.
+- Ten wrong passwords lock that visitor out for 15 minutes; a hundred from anywhere lock the account for 15 minutes.
+- Sign-in calls are limited to 20 a minute per visitor, and wrong keys to 30.
+- Forgot the password: `./reset-password.sh you@example.com` on the server.
+
+There is no two-step sign-in. Use a long password, and keep the server updated.
+
+## Gmail on a hosted CRM
+
+Set the redirect URI in your Google app to `https://crm.example.com/public/google/callback`. The **Gmail** tab shows the exact address for your copy and takes the client ID and secret; you can also put them in `.env`. With a sign-in relay (`QCORE_GOOGLE_RELAY`, see the README) you need no Google app, but the relay's publisher must list your address first.
+
+## Optional: Cloudflare Tunnel
+
+A tunnel is a small Cloudflare program that runs beside the CRM and connects out to Cloudflare, so the server needs no open ports. Skip this unless you already use Cloudflare for your domain.
+
+The full walk-through, with what to click and how to turn it off, is [Put it on Cloudflare](cloudflare.md).
+
+1. Run `./install.sh you@example.com`, with no address.
+2. In the Cloudflare dashboard, open **Networking > Tunnels**, create a tunnel and copy its token.
+3. Add a published application: your hostname, with service `http://crm:8080`.
+4. Add to `.env`:
+
+   ```
+   CRM_DOMAIN=crm.example.com
+   TUNNEL_TOKEN=the token
+   COMPOSE_FILE=compose.yaml:compose.tunnel.yaml
+   ```
+
+5. Run `./start.sh`.
+
+These tunnel steps follow Cloudflare's documentation and have not been run with a real account.

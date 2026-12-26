@@ -1,0 +1,6 @@
+stress
+.env
+backups/
+relay/.dev.vars
+relay/.wrangler/
+relay/node_modules/

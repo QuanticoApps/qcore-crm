@@ -1,0 +1,187 @@
+package version
+
+import (
+	"bufio"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/fastcrm/qcore/internal/platform"
+)
+
+// Updating is done outside the server, by update.sh on the computer that runs
+// it. The two talk through a folder in the data directory: the server leaves
+// what the owner asked for in "request", and the checker (update.sh, once a
+// minute) leaves what it found in "status.json" with the update-report command.
+// A request can only say "update" or "look"; it carries nothing to run.
+
+const (
+	AskUpdate = "update" // bring in the newer version
+	AskLook   = "look"   // look on GitHub for one now
+	// checkerQuiet is how long the checker may go unheard before it counts as off.
+	checkerQuiet = 3 * time.Minute
+)
+
+// Result is how the last update asked for under Account ended.
+type Result struct {
+	OK      bool      `json:"ok"`
+	Message string    `json:"message"`
+	At      time.Time `json:"at"`
+}
+
+// Status is what the checker last reported.
+type Status struct {
+	Seen   time.Time `json:"seen"`             // when the checker last ran
+	Looked time.Time `json:"looked"`           // when it last looked on GitHub
+	Newer  *Info     `json:"newer,omitempty"`  // the version waiting there, if any
+	Result *Result   `json:"result,omitempty"` // how the last update ended
+}
+
+func folder(dataDir string) string { return filepath.Join(dataDir, "_update") }
+
+// Wanted returns what the owner asked for and the checker has not yet done.
+func Wanted(dataDir string) string {
+	asked, _ := os.ReadFile(filepath.Join(folder(dataDir), "request"))
+	if what := strings.TrimSpace(string(asked)); what == AskUpdate || what == AskLook {
+		return what
+	}
+	return ""
+}
+
+func ask(dataDir, what string) error {
+	if err := os.MkdirAll(folder(dataDir), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(folder(dataDir), "request"), []byte(what+"\n"), 0o600)
+}
+
+func readStatus(dataDir string) (Status, error) {
+	var status Status
+	saved, err := os.ReadFile(filepath.Join(folder(dataDir), "status.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return status, nil
+	}
+	if err != nil {
+		return status, err
+	}
+	return status, json.Unmarshal(saved, &status)
+}
+
+// Report records what the checker found. It reads "name=value" lines:
+//
+//	looked=yes              it looked on GitHub just now
+//	newer=known             what follows is all that is waiting, going by the last look
+//	newer_id, newer_date, newer_title   the version waiting there; none means this is the newest
+//	result=ok or failed, message=...     how an update ended
+//	done=yes                what was asked for has been dealt with
+//
+// Anything not named keeps its last value.
+func Report(dataDir string, lines io.Reader, now time.Time) error {
+	status, err := readStatus(dataDir)
+	if err != nil {
+		status = Status{} // an unreadable file is replaced
+	}
+	said := map[string]string{}
+	scanner := bufio.NewScanner(lines)
+	for scanner.Scan() {
+		if name, value, ok := strings.Cut(scanner.Text(), "="); ok {
+			said[strings.TrimSpace(name)] = strings.TrimSpace(value)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	status.Seen = now
+	if said["looked"] != "" {
+		status.Looked = now
+	}
+	if said["looked"] != "" || said["newer"] != "" {
+		status.Newer = nil
+		if said["newer_id"] != "" {
+			status.Newer = &Info{ID: said["newer_id"], Date: said["newer_date"], Title: said["newer_title"]}
+		}
+	}
+	if said["result"] != "" {
+		status.Result = &Result{OK: said["result"] == "ok", Message: said["message"], At: now}
+	}
+	if err := os.MkdirAll(folder(dataDir), 0o700); err != nil {
+		return err
+	}
+	saved, _ := json.Marshal(status)
+	temporary := filepath.Join(folder(dataDir), "status.json.new")
+	if err := os.WriteFile(temporary, saved, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(temporary, filepath.Join(folder(dataDir), "status.json")); err != nil {
+		return err
+	}
+	if said["done"] != "" {
+		if err := os.Remove(filepath.Join(folder(dataDir), "request")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// view is what the Account screen reads.
+type view struct {
+	Info
+	Checker bool       `json:"checker"`          // the checker is running on the server
+	Asked   string     `json:"asked"`            // what is waiting to be done, if anything
+	Looked  *time.Time `json:"looked,omitempty"` // when GitHub was last looked at
+	Newer   *Info      `json:"newer,omitempty"`
+	Result  *Result    `json:"result,omitempty"`
+}
+
+func current(info Info, dataDir string, now time.Time) view {
+	out := view{Info: info, Asked: Wanted(dataDir)}
+	status, err := readStatus(dataDir)
+	if err != nil {
+		return out
+	}
+	out.Checker = !status.Seen.IsZero() && now.Sub(status.Seen) < checkerQuiet
+	if !status.Looked.IsZero() {
+		out.Looked = &status.Looked
+	}
+	// A newer version already running here is no longer newer.
+	if status.Newer != nil && status.Newer.ID != info.ID {
+		out.Newer = status.Newer
+	}
+	out.Result = status.Result
+	return out
+}
+
+// request is the owner pressing Update or Look now. Only a person signed in
+// with the password may: a key, and so a program or an AI assistant, may not.
+func request(info Info, dataDir string) platform.Handler {
+	return func(r *platform.Request) (any, error) {
+		if r.Principal.Key {
+			return nil, platform.Forbidden("sign in with your password to do this; a key cannot")
+		}
+		var in struct {
+			What string `json:"what"`
+		}
+		if err := r.Decode(&in); err != nil {
+			return nil, err
+		}
+		if in.What != AskUpdate && in.What != AskLook {
+			return nil, platform.BadRequest("ask for update or look")
+		}
+		now := time.Now()
+		if !current(info, dataDir, now).Checker {
+			return nil, platform.Conflict("the update checker is not running on the server; run ./update.sh there")
+		}
+		// An update already waiting is not swapped for a look.
+		if Wanted(dataDir) != AskUpdate {
+			if err := ask(dataDir, in.What); err != nil {
+				return nil, err
+			}
+		}
+		return current(info, dataDir, now), nil
+	}
+}

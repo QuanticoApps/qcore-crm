@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CRM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --line:#d4d7dd; --ink:#1c2330; --dim:#67707f; --accent:#15724a; --head:#f1f3f5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13.5px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fff; }
+  button, input, select { font:inherit; }
+  button { padding:5px 12px; border:1px solid var(--line); border-radius:4px; background:#fff; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.link { border:0; background:none; color:var(--accent); padding:2px 4px; }
+  button.danger { background:#b42318; border-color:#b42318; color:#fff; }
+  .sure { color:#b42318; }
+  .sure .typed { width:11rem; margin-top:.35rem; }
+  button.danger:disabled { opacity:.45; cursor:not-allowed; }
+  #filters { display:inline-flex; gap:6px; align-items:center; }
+  #filters:empty { display:none; }
+  button.chip { background:#e3f1ea; border-color:var(--accent); color:var(--accent); border-radius:14px; padding:2px 10px; }
+  input, select { padding:5px 8px; border:1px solid var(--line); border-radius:4px; background:#fff; }
+  [hidden] { display:none !important; }
+
+  #auth { max-width:320px; margin:12vh auto; display:flex; flex-direction:column; gap:10px; }
+  #auth h1 { margin:0 0 6px; font-size:20px; }
+
+  #app { display:flex; flex-direction:column; height:100vh; }
+  #toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  #toolbar .grow { flex:1; }
+  #status { color:var(--dim); }
+  #status.bad { color:#b42318; }
+  #updateready { margin-left:2px; color:var(--accent); font-size:12px; font-weight:600; white-space:nowrap; }
+  #updateready svg { width:13px; height:13px; vertical-align:-2px; }
+  #toolbar:has(#updateready:not([hidden])) #search { width:120px; } /* room for it, so the bar stays on one line */
+  #main { flex:1; display:flex; min-height:0; }
+  #sheet { flex:1; min-width:0; overflow:auto; position:relative; }
+  #sheet.loading table { opacity:.45; }
+  #sheet.loading::before { content:""; position:absolute; top:44px; left:20px; width:18px; height:18px; border-radius:50%;
+    border:3px solid var(--line); border-top-color:var(--accent); animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #tabs { display:flex; gap:2px; padding:6px 8px 0; background:var(--head); border-bottom:1px solid var(--line); overflow-x:auto; flex-shrink:0; }
+  #tabs button { padding:7px 16px; font-size:14.5px; border-bottom:0; border-radius:4px 4px 0 0; background:#e4e7eb; white-space:nowrap; }
+  #tabs button.on { background:#fff; color:var(--accent); font-weight:600; box-shadow:inset 0 2px 0 var(--accent); }
+  #tabs .spacer { flex:1; }
+
+  table { border-collapse:separate; border-spacing:0; }
+  th, td { border-right:1px solid var(--line); border-bottom:1px solid var(--line); padding:0; text-align:left; height:30px; }
+  th .sorter { border:0; background:none; padding:0; font-weight:inherit; color:inherit; cursor:pointer; width:100%; text-align:left; height:29px; }
+  th .sorter:hover, th .sorter.on { color:var(--accent); }
+  th { position:sticky; top:0; z-index:1; background:var(--head); padding:0 8px; font-weight:600; white-space:nowrap; }
+  td.num, th.num { width:44px; text-align:center; color:var(--dim); background:var(--head); }
+  td.act { white-space:nowrap; padding:0 4px; }
+  .cell { display:block; min-width:130px; max-width:340px; padding:5px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:28px; outline:none; }
+  .cell:focus { box-shadow:inset 0 0 0 2px var(--accent); }
+  .stamp { display:block; padding:5px 8px; white-space:nowrap; color:#667; }
+  td > input, td > select { width:100%; min-width:130px; border:0; border-radius:0; min-height:29px; background:transparent; }
+  /* A tick box keeps its own small size, centred, so its row is no taller than any other. The whole cell takes the click. */
+  .tick { display:flex; align-items:center; justify-content:center; min-height:29px; cursor:pointer; }
+  .tick input { width:15px; height:15px; margin:0; padding:0; cursor:pointer; }
+  .tick input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  tr.draft td { background:#fffbe6; }
+  tr.draft td.act button.primary { padding:3px 12px; } /* so the new row is no taller than the others */
+  td > input[type=date] { height:29px; padding-top:0; padding-bottom:0; } /* a date made its row taller too */
+  /* A note stays one line in its row. Its whole text shows in #peek while the pointer is on it,
+     and .noteedit is the large box it is edited in. Both float over the sheet and move nothing. */
+  .note { cursor:text; }
+  /* A web address shows as a link, with Edit at the cell's right edge. */
+  .web { display:flex; align-items:center; }
+  .web .cell { flex:1; }
+  .web a.cell { color:var(--accent); text-decoration:underline; }
+  .web a.cell:focus-visible { box-shadow:inset 0 0 0 2px var(--accent); }
+  #peek { position:fixed; z-index:5; max-width:440px; max-height:60vh; overflow:hidden; padding:8px 10px; background:#fff;
+    border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.18); white-space:pre-wrap; overflow-wrap:anywhere; pointer-events:none; }
+  .noteedit { position:fixed; z-index:6; font:inherit; line-height:1.4; padding:5px 8px; border:2px solid var(--accent); border-radius:4px;
+    background:#fff; box-shadow:0 8px 24px rgba(0,0,0,.22); resize:none; outline:none; }
+  .linked { display:flex; align-items:center; }
+  .linked .cell { text-align:left; text-decoration:underline; }
+  .linked .cell { flex:1; } /* the name takes the room, so Change sits at the cell's right edge on every row */
+  .empty { padding:30px; color:var(--dim); }
+
+  #panel { width:min(440px, 60%); border-left:1px solid var(--line); overflow:auto; padding:14px; }
+  #panel article { border-bottom:1px solid var(--line); padding:10px 0; }
+  #panel small { color:var(--dim); }
+  dialog { border:1px solid var(--line); border-radius:8px; padding:18px; min-width:340px; max-width:440px; }
+  dialog form { display:flex; flex-direction:column; gap:10px; }
+  dialog label, #auth label { display:flex; flex-direction:column; gap:3px; }
+  dialog .row { display:flex; justify-content:flex-end; gap:8px; }
+  dialog label > span > * { width:100%; }
+  dialog label.tick { flex-direction:row; gap:6px; align-items:center; }
+  #panel .item { display:flex; gap:8px; align-items:flex-start; border-bottom:1px solid var(--line); padding:9px 0; }
+  #panel .item div { flex:1; min-width:0; }
+  /* A delete question takes its own line under the item, so it never squeezes the name. */
+  #panel .item { flex-wrap:wrap; }
+  #panel .item > span:has(.sure:not([hidden])) { flex-basis:100%; text-align:right; }
+  #panel .grip { border:0; background:none; color:var(--dim); font-size:17px; line-height:1; padding:2px 4px; cursor:grab; touch-action:none; }
+  #panel .item.dragging { opacity:.45; }
+  #panel .item.drop { box-shadow:inset 0 3px 0 var(--accent); }
+  #panel h3 { margin-top:2px; }
+  #panel section { border-top:1px solid var(--line); padding:14px 0; }
+  #panel section h3 { margin:0; }
+  #panel section p { margin:8px 0; }
+  #panel section .item { flex-wrap:wrap; justify-content:flex-end; }
+  #panel section .item > div { min-width:55%; }
+  #panel section .item:last-child { border-bottom:0; padding-bottom:0; }
+  #panel .head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  #panel .copyrow { display:flex; align-items:center; gap:8px; margin:8px 0; }
+  #panel .copyrow code { flex:1; min-width:0; padding:6px 8px; word-break:break-all; }
+  #panel .fresh { background:#fffbe6; border:1px solid #ead9a0; border-radius:6px; padding:2px 10px; margin:8px 0; }
+  #gmail { padding:18px; max-width:620px; }
+  #gmail section { border:1px solid var(--line); border-radius:6px; padding:12px; margin:12px 0; }
+  #gmail label { display:block; margin:6px 0; }
+  #gmail ol { padding-left:22px; }
+  #gmail li { margin:8px 0; }
+  #gmail .copy { display:flex; gap:8px; align-items:center; margin-top:4px; }
+  #gmail .keys { margin-top:4px; max-width:440px; }
+  #gmail .older { margin:8px 0; padding-top:8px; border-top:1px solid var(--line); }
+  #gmail .oldertext { margin-bottom:6px; }
+  #gmail .keys input { width:100%; }
+  #gmail .dim { color:var(--dim); overflow-wrap:anywhere; }
+  code { background:var(--head); padding:1px 4px; border-radius:3px; }
+</style>
+</head>
+<body>
+
+<div id="waiting" hidden style="margin:15vh auto; max-width:340px; padding:0 20px; text-align:center"></div>
+<form id="auth" hidden>
+  <h1 id="authtitle">Sign in</h1>
+  <div id="authwhy"></div>
+  <label class="signup">Organisation <input name="org_name" autocomplete="organization"></label>
+  <label>Email <input name="email" type="email" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary" id="authgo">Sign in</button>
+  <button type="button" class="link" id="authswap">Create an account</button>
+  <div id="autherror" style="color:#b42318"></div>
+  <button type="button" class="link" id="forgot">Forgot password?</button>
+  <div id="forgothelp" hidden>On the computer that runs this CRM, in its folder, run
+    <code>./reset-password.sh you@example.com</code>. It prints a temporary password.</div>
+</form>
+
+<div id="app" hidden>
+  <nav id="tabs"></nav>
+  <div id="toolbar">
+    <strong id="title"></strong>
+    <span class="records">
+      <input id="search" type="search" placeholder="Search">
+      <button id="filterbtn">Filter</button>
+      <span id="filters"></span>
+      <button class="primary" id="addrow">Add row</button>
+      <button id="addcol">Columns</button>
+      <button id="fieldsbtn">Fields</button>
+      <button id="rulesbtn">Rules</button>
+      <label><input id="allcols" type="checkbox"> All columns</label>
+    </span>
+    <span class="grow"></span>
+    <span id="status"></span>
+    <span class="records"><button id="refresh" title="Fetch this list again without reloading the page (Alt+R)">Refresh</button>
+      <button id="prev">‹</button> <span id="pageno"></span> <button id="next">›</button></span>
+    <button id="accountbtn">Account<span id="updateready" hidden>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M8 11.5v-7M5 7.5l3-3 3 3"/></svg>
+      Update Ready</span></button>
+    <button id="signout">Sign out</button>
+  </div>
+  <div id="main"><div id="sheet"></div><aside id="panel" hidden></aside></div>
+</div>
+
+<dialog id="dialog"><form method="dialog" id="dialogform"></form></dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const store = { get: k => localStorage.getItem("crm." + k), set: (k, v) => localStorage.setItem("crm." + k, v) };
+const state = { skipped:0, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{} };
+
+// The columns shown until "All columns" is ticked.
+const SHORT = {
+  accounts: ["name", "type", "domain", "website", "phone", "industry"],
+  contacts: ["first_name", "last_name", "email", "phone", "account_id", "title"],
+};
+const HIDDEN = new Set(["id", "created_at", "updated_at", "created_by", "updated_by"]);
+// What the CRM itself keeps on every row of every tab. Never typed in: the server sets them on each save.
+// The two dates show last on every tab; "Last modified by" stays off until it is asked for, as one person uses the CRM.
+const STAMPS = [
+  { name:"created_at", label:"Created", type:"date", stamp:true },
+  { name:"updated_at", label:"Last modified", type:"date", stamp:true },
+  { name:"updated_by", label:"Last modified by", type:"varchar", stamp:true },
+];
+// stampText is how one of them reads in a cell: a date as "Dec 23, 2026, 7:14 PM".
+function stampText(name, value) {
+  if (!value || name === "updated_by") return value || "";
+  const at = new Date(value);
+  return isNaN(at) ? value : at.toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
+}
+// restamp shows a row's new "Last modified" after one of its cells is saved.
+function restamp(i, record) {
+  const row = document.querySelectorAll("#sheet tbody tr:not(.draft)")[i];
+  row?.querySelectorAll(".stamp").forEach(s => s.textContent = stampText(s.dataset.field, record.fields[s.dataset.field]));
+}
+const TYPES = [["varchar","Text"], ["text","Long text"], ["float","Number"], ["currency","Money"], ["date","Date"],
+  ["bool","Yes / No"], ["email","Email"], ["phone","Phone"], ["url","Web address"], ["enum","Choice list"], ["link","Link to another tab"]];
+
+function el(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props || {});
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+// sure is a button that asks in its own place before it acts, so one click
+// never deletes anything and the browser's own box is never used.
+function sure(text, question, act) {
+  const first = el("button", { type:"button", className:"link", textContent:text });
+  const asking = el("span", { className:"sure", hidden:true }, question + " ",
+    el("button", { type:"button", className:"danger", textContent:"Yes, " + text.toLowerCase(), onclick: guard(act) }),
+    el("button", { type:"button", className:"link", textContent:"Cancel", onclick: () => { asking.hidden = true; first.hidden = false; } }));
+  first.onclick = () => { first.hidden = true; asking.hidden = false; };
+  return el("span", {}, first, asking);
+}
+// sureTyped is sure for something too big to lose by a slip: the red button
+// stays off until the person has typed its name.
+function sureTyped(text, name, question, act) {
+  const first = el("button", { type:"button", className:"link", textContent:text });
+  const box = el("input", { className:"typed", placeholder:name, autocomplete:"off", ariaLabel:"Type " + name + " to delete it" });
+  const yes = el("button", { type:"button", className:"danger", textContent:"Yes, " + text.toLowerCase(), disabled:true, onclick: guard(act) });
+  const right = () => box.value.trim().toLowerCase() === name.trim().toLowerCase();
+  const close = () => { asking.hidden = true; first.hidden = false; };
+  const asking = el("span", { className:"sure", hidden:true }, question, el("br"), box, " ", yes,
+    el("button", { type:"button", className:"link", textContent:"Cancel", onclick: close }));
+  box.oninput = () => { yes.disabled = !right(); };
+  box.onkeydown = event => {
+    if (event.key === "Escape") { event.stopPropagation(); close(); }
+    if (event.key === "Enter" && right()) yes.click();
+  };
+  first.onclick = () => { first.hidden = true; asking.hidden = false; box.value = ""; yes.disabled = true; box.focus(); };
+  return el("span", {}, first, asking);
+}
+// forget drops what this browser remembers about a tab or a field that is gone,
+// so one made again under the same name starts fresh here too.
+function forget(tab, field) {
+  for (const key of Object.keys(localStorage)) {
+    const [, list, owner] = key.match(/^crm\.(cols|hide|order)\.(.+)$/) || [];
+    if (!list) continue;
+    if (!field && owner === tab) { localStorage.removeItem(key); continue; }
+    const gone = field ? name => owner === tab && name === field : name => name.startsWith("~" + tab + ".");
+    try { localStorage.setItem(key, JSON.stringify(JSON.parse(localStorage.getItem(key)).filter(name => !gone(name)))); } catch {}
+  }
+}
+function say(message, bad) { $("status").textContent = message; $("status").className = bad ? "bad" : ""; }
+
+// --- server -----------------------------------------------------------------
+
+// The sign-in form shows only when the server refuses the sign-in itself (401). A server that is busy or
+// not answering is said as that, and the person stays where they are.
+// busy says a refusal for too many tries in plain words, with how long the server asks to wait.
+function busy(response) {
+  const wait = Number(response.headers.get("Retry-After")) || 60;
+  return "Too many tries from this computer. Try again in " + (wait > 90 ? Math.ceil(wait / 60) + " minutes." : "a minute.");
+}
+const SIGNED_OUT = "You were signed out. Sign in again.";
+async function call(method, path, body, retried) {
+  const headers = { "Content-Type": "application/json" };
+  const sent = store.get("access");
+  if (sent) headers.Authorization = "Bearer " + sent;
+  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  if (response.status === 401 && sent && !path.startsWith("/v1/auth/login") && !path.startsWith("/v1/auth/register")) {
+    // Another tab may have signed in again since: use what it stored.
+    if (!retried && store.get("access") !== sent) return call(method, path, body, true);
+    if (!retried && store.get("refresh") && await renew()) return call(method, path, body, true);
+    signedOut();
+    const error = new Error(store.get("why"));
+    error.status = 401;
+    throw error;
+  }
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!response.ok) {
+    const error = new Error(response.status === 429 ? busy(response) : (data && data.error) || response.statusText);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+// signedOut shows the sign-in form with the reason. The reason is kept until the next sign-in, so a reload
+// or another tab still says it.
+function signedOut(why) {
+  if (why || !store.get("why")) store.set("why", why || SIGNED_OUT);
+  localStorage.removeItem("crm.refresh");
+  showAuth();
+}
+
+// One renewal at a time: a refresh token works once.
+let renewing = null;
+function renew() {
+  renewing ||= (async () => {
+    const response = await fetch("/v1/auth/refresh", { method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ refresh_token: store.get("refresh") }) });
+    if (response.status === 401) {
+      // The server says why in plain words when the sign-in ran out of time.
+      const why = (await response.json().catch(() => null))?.error || "";
+      signedOut(why.startsWith("You were signed out") ? why + " Sign in again." : "");
+      return false;
+    }
+    if (!response.ok) {
+      // Busy or broken is not a refusal: the sign-in is kept.
+      const error = new Error(response.status === 429 ? busy(response) : "The server could not answer. Try again in a moment.");
+      error.status = response.status;
+      throw error;
+    }
+    keep(await response.json());
+    return true;
+  })().finally(() => renewing = null);
+  return renewing;
+}
+function keep(session) {
+  store.set("access", session.access_token);
+  store.set("refresh", session.refresh_token);
+}
+const api = (method, path, body) => call(method, "/v1/t/" + encodeURIComponent(state.tenant) + path, body);
+const guard = fn => async (...args) => { try { return await fn(...args); } catch (error) { say(error.message, true); } };
+
+// --- sign in ----------------------------------------------------------------
+
+let signingUp = false;
+function showAuth() {
+  $("app").hidden = true;
+  $("panel").hidden = true;
+  $("auth").hidden = false;
+  $("authtitle").textContent = signingUp ? "Create your account" : "Sign in";
+  $("authgo").textContent = signingUp ? "Create account" : "Sign in";
+  $("authswap").textContent = signingUp ? "I already have an account" : "Create an account";
+  document.querySelector(".signup").hidden = !signingUp;
+  $("forgot").hidden = signingUp;
+  $("forgothelp").hidden = true;
+  $("waiting").hidden = true;
+  $("authwhy").textContent = store.get("why") || "";
+}
+$("authswap").onclick = () => { signingUp = !signingUp; $("autherror").textContent = ""; showAuth(); };
+$("auth").onsubmit = async event => {
+  event.preventDefault();
+  const form = Object.fromEntries(new FormData($("auth")));
+  $("autherror").textContent = "";
+  $("authwhy").textContent = "";
+  try {
+    if (!signingUp) delete form.org_name;
+    keep(await call("POST", signingUp ? "/v1/auth/register" : "/v1/auth/login", form));
+    localStorage.removeItem("crm.why");
+    $("auth").reset();
+    await start();
+  } catch (error) { $("autherror").textContent = error.message; }
+};
+$("forgot").onclick = () => $("forgothelp").hidden = !$("forgothelp").hidden;
+$("signout").onclick = async () => {
+  try { await call("POST", "/v1/auth/logout", {}); } catch { /* signed out here either way */ }
+  localStorage.removeItem("crm.access");
+  localStorage.removeItem("crm.refresh");
+  localStorage.removeItem("crm.why");
+  location.reload();
+};
+
+async function start() {
+  const me = await call("GET", "/v1/auth/me");
+  state.tenant = me.org_id;
+  await api("POST", "/setup/crm");
+  $("auth").hidden = true;
+  $("app").hidden = false;
+  await loadObjects();
+  await openTab([store.get("tab"), "c_" + store.get("tab")].find(name => state.objects.some(o => o.name === name)) || "accounts");
+  await countSkipped();
+}
+
+// --- tabs -------------------------------------------------------------------
+
+async function loadObjects() {
+  const found = await api("GET", "/metadata/objects");
+  const rank = name => ({ accounts:0, contacts:1, tasks:2 })[name] ?? 3;
+  state.objects = found.sort((a, b) => rank(a.name) - rank(b.name) || a.created_at.localeCompare(b.created_at));
+  // Which tabs link to which, for the related lists at the end of each row.
+  const fields = await Promise.all(found.map(o => api("GET", "/metadata/objects/" + o.name + "/fields")));
+  state.links = Object.fromEntries(found.map((o, i) => [o.name, links(fields[i])]));
+}
+const links = fields => fields.filter(f => f.type === "link" && !f.is_virtual);
+// related is the related lists this tab can show as columns: one for each tab whose rows can link to a
+// row of this one, through each field that does. Its cell opens that tab filtered to the rows linked to the row.
+function related() {
+  const found = state.objects.filter(o => o.name !== state.tab).flatMap(o =>
+    (state.links[o.name] || []).filter(f => f.link_entity === state.tab).map(f => ({ object:o, field:f })));
+  const twice = object => found.filter(l => l.object === object).length > 1;
+  return found.map(({ object, field }) => ({ name:"~" + object.name + "." + field.name, type:"related", related:true, object, field,
+    label: object.label_plural + (twice(object) ? " by " + field.label : "") }));
+}
+// The related lists that show before any are chosen under Columns.
+const RELATED = { accounts: ["~contacts.account_id"] };
+const rowName = record => record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ") || record.id;
+
+function drawTabs() {
+  const tab = (name, label, onclick) => el("button", { textContent:label, onclick, className: state.tab === name ? "on" : "" });
+  $("tabs").replaceChildren(
+    ...state.objects.map(o => tab(o.name, o.label_plural, guard(() => openTab(o.name)))),
+    el("span", { className:"spacer" }),
+    tab("~gmail", "Gmail" + (state.skipped ? " (" + state.skipped + " not added)" : ""), guard(() => openTab("~gmail"))),
+  );
+}
+
+function setSkipped(count) {
+  if (count === state.skipped) return;
+  state.skipped = count;
+  drawTabs();
+}
+const countSkipped = async () => setSkipped((await api("GET", "/google/skipped")).skipped.length);
+
+// openTab shows a tab, with filters already on when it is opened from another tab's row.
+async function openTab(name, filters = []) {
+  Object.assign(state, { tab:name, page:1, search:"", filters, records:[], fields:[] });
+  $("search").value = "";
+  drawFilters();
+  $("sheet").replaceChildren(); // the last tab's rows never sit under this tab's name
+  $("panel").hidden = true;
+  say("");
+  drawTabs();
+  const gmail = name === "~gmail";
+  document.querySelectorAll(".records").forEach(n => n.hidden = gmail);
+  if (gmail) { $("title").textContent = "Gmail"; return drawGmail(); }
+  store.set("tab", name);
+  const object = state.objects.find(o => o.name === name);
+  $("title").textContent = object.label_plural;
+  $("addrow").textContent = "Add " + object.label;
+  // The fields are asked for beside the rows, not before them.
+  await loadRecords(api("GET", "/metadata/objects/" + name + "/fields"));
+}
+
+// openRow opens a tab filtered down to one row, by its id.
+const openRow = (tab, id, name) => openTab(tab, [{ field:"id", value:id, text:"Only: " + name }]);
+
+// loadRecords fetches and draws the page of rows. The sheet shows a small
+// loading sign if that takes more than a moment. fields, when given, is the
+// tab's fields still on their way.
+let loads = 0;
+async function loadRecords(fields) {
+  const waiting = setTimeout(() => $("sheet").classList.add("loading"), 120);
+  loads++;
+  checkUpdate();
+  try {
+    await fetchRecords(fields);
+  } finally {
+    clearTimeout(waiting);
+    if (!--loads) $("sheet").classList.remove("loading");
+  }
+}
+async function fetchRecords(fields) {
+  const tab = state.tab;
+  const query = new URLSearchParams({ page:state.page, page_size:50 });
+  if (state.search) query.set("search", state.search);
+  state.filters.forEach(f => query.append("filter", f.field + ":" + f.value));
+  const sort = sorted();
+  if (sort) { query.set("sort_by", sort.field); query.set("sort_dir", sort.dir); }
+  const [result, found] = await Promise.all([api("GET", "/data/" + tab + "/records?" + query), fields]);
+  if (tab !== state.tab) return; // a later click won
+  if (found) { state.fields = found; state.links[tab] = links(found); }
+  state.records = result.records || [];
+  state.pages = Math.max(result.total_pages || 1, 1);
+  $("pageno").textContent = state.page + " / " + state.pages;
+  say(result.total + (result.total === 1 ? " row" : " rows"));
+  drawGrid();
+}
+
+// refresh fetches the list in front of the person again, with the tab's fields and the
+// tabs themselves, so changes made elsewhere show. The tab, search, filters, page and
+// columns stay as they are. Nothing typed is thrown away: a cell being typed in is saved
+// first, as when clicking away from it, and a new row not yet saved holds the refresh back.
+let saving = null; // the cell save now on its way, if any
+async function refresh() {
+  if (state.tab === "~gmail") return;
+  if (document.querySelector("#sheet tr.draft")) return say("Finish the new row first", true);
+  document.activeElement?.blur();
+  // A save that fails says why and puts the list back itself.
+  if (saving && await saving.then(() => false, () => true)) return;
+  const tab = state.tab;
+  const fields = loadObjects().then(() => api("GET", "/metadata/objects/" + tab + "/fields"));
+  try {
+    await loadRecords(fields);
+    if (state.page > state.pages) { state.page = state.pages; await loadRecords(); } // rows were deleted elsewhere
+  } catch (error) {
+    await fields.catch(() => {});
+    if (tab !== state.tab || state.objects.some(o => o.name === tab)) throw error;
+    await openTab("accounts"); // the tab was deleted elsewhere
+    return say("That tab was deleted", true);
+  }
+  if (tab !== state.tab) return;
+  const object = state.objects.find(o => o.name === tab);
+  $("title").textContent = object.label_plural;
+  $("addrow").textContent = "Add " + object.label;
+  drawTabs();
+  redrawPanel();
+  say($("status").textContent + " · refreshed " + new Date().toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }));
+}
+
+// --- grid -------------------------------------------------------------------
+
+// needed is true while a new row is typed: a field that must be filled in shows then even if it is hidden.
+function columns(needed) {
+  const usable = state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name) && !f.is_read_only);
+  const lists = related();
+  if ($("allcols").checked) return usable.concat(lists, STAMPS);
+  const hidden = chosen("hide"), order = chosen("order");
+  let shown = usable;
+  if (state.tab in SHORT) {
+    const short = SHORT[state.tab].map(n => usable.find(f => f.name === n)).filter(Boolean);
+    const picked = chosen("cols");
+    shown = short.concat(usable.filter(f => f.is_custom || (picked.includes(f.name) && !short.includes(f))));
+  }
+  shown = shown.concat(lists.filter(l => chosen("cols").includes(l.name) || (RELATED[state.tab] || []).includes(l.name)));
+  shown = shown.concat(STAMPS.filter(f => f.name !== "updated_by" || chosen("cols").includes(f.name)));
+  // A column with no place in the saved order goes last.
+  const place = f => order.includes(f.name) ? order.indexOf(f.name) : order.length;
+  const must = needed ? usable.filter(f => f.is_required) : [];
+  const rest = shown.filter(f => !hidden.includes(f.name));
+  // One that had to come back goes first, unless it has a place in the saved order.
+  return must.filter(f => !rest.includes(f)).concat(rest).sort((a, b) => place(a) - place(b));
+}
+// The columns added ("cols"), taken away ("hide") and their order ("order") under Columns,
+// remembered in this browser for each tab.
+// Custom names made before they were marked now start with "c_". A choice saved under the old name follows it,
+// and one that matches nothing is ignored.
+const follow = (name, known) => known.includes(name) ? name :
+  [name.replace(/^(~?)/, "$1c_"), name.replace(".", ".c_"), name.replace(/^~/, "~c_").replace(".", ".c_")].find(n => known.includes(n)) || name;
+const chosen = list => {
+  const saved = store.get(list + "." + state.tab) ?? (state.tab.startsWith("c_") ? store.get(list + "." + state.tab.slice(2)) : null);
+  const known = state.fields.map(f => f.name).concat(related().map(l => l.name));
+  return JSON.parse(saved || "[]").map(name => follow(name, known));
+};
+const choose = (list, names) => store.set(list + "." + state.tab, JSON.stringify(names));
+// setColumn shows or hides one column and redraws the sheet.
+function setColumn(name, show) {
+  const put = (list, add) => choose(list, chosen(list).filter(n => n !== name).concat(add ? [name] : []));
+  put("cols", show);
+  put("hide", !show);
+  drawGrid();
+  redrawPanel();
+}
+// placeColumn moves a showing column to where another one is.
+function placeColumn(name, onto) {
+  const names = columns().map(f => f.name), to = names.indexOf(onto);
+  names.splice(names.indexOf(name), 1);
+  names.splice(to, 0, name);
+  choose("order", names);
+  drawGrid();
+  redrawPanel();
+}
+// moveColumn swaps a showing column with its neighbour, by -1 (left) or 1 (right).
+function moveColumn(name, by) {
+  const names = columns().map(f => f.name), from = names.indexOf(name), to = from + by;
+  if (to < 0 || to >= names.length) return;
+  [names[from], names[to]] = [names[to], names[from]];
+  choose("order", names);
+  drawGrid();
+  redrawPanel();
+}
+
+const linkName = field => field.replace(/_id$/, "") + "_name";
+
+// The sort of each tab is kept in the browser, like its columns: { field, dir } or nothing.
+const sorted = () => JSON.parse(store.get("sort." + state.tab) || "null");
+// sortBy steps a heading through A to Z, Z to A, then back to newest first.
+async function sortBy(name) {
+  const now = sorted();
+  const next = !now || now.field !== name ? { field:name, dir:"asc" } : now.dir === "asc" ? { field:name, dir:"desc" } : null;
+  if (next) store.set("sort." + state.tab, JSON.stringify(next));
+  else localStorage.removeItem("crm.sort." + state.tab);
+  state.page = 1;
+  await loadRecords();
+}
+// heading is one column's heading. Clicking it sorts the whole list by that field.
+function heading(f) {
+  const label = f.label + (f.is_required ? " *" : "");
+  if (f.related) return el("th", { textContent:label });
+  const sort = sorted(), mine = sort && sort.field === f.name;
+  return el("th", { ariaSort: mine ? (sort.dir === "asc" ? "ascending" : "descending") : "none" },
+    el("button", { className:"sorter" + (mine ? " on" : ""), textContent: label + (mine ? (sort.dir === "asc" ? " ▲" : " ▼") : ""),
+      title: !mine ? "Sort by " + f.label : sort.dir === "asc" ? "Sorted first to last. Click to reverse" : "Sorted last to first. Click for newest first",
+      onclick: guard(() => sortBy(f.name)) }));
+}
+
+function drawGrid(needed) {
+  const fields = columns(needed);
+  const sort = sorted();
+  if (sort && state.fields.length && !fields.some(f => f.name === sort.field)) {
+    // The column sorted by no longer shows: back to newest first.
+    localStorage.removeItem("crm.sort." + state.tab);
+    guard(() => loadRecords())();
+  }
+  const emails = state.tab === "contacts" || state.tab === "accounts";
+  const here = state.objects.find(o => o.name === state.tab);
+  // A related list's cell opens the other tab filtered to the rows linked to this one.
+  const list = (f, record) => el("button", { className:"link cell", textContent:f.label,
+    title: f.label + " linked to this " + here.label.toLowerCase(),
+    onclick: guard(() => openTab(f.object.name, [{ field:f.field.name, value:record.id, text: f.field.label + ": " + rowName(record) }])) });
+  const head = el("tr", {}, el("th", { className:"num", textContent:"#" }),
+    ...fields.map(heading), el("th"));
+  const body = el("tbody", {}, ...state.records.map((record, i) => el("tr", {},
+    el("td", { className:"num", textContent: (state.page - 1) * 50 + i + 1 }),
+    ...fields.map(f => el("td", {}, f.related ? list(f, record) : editor(f, record.fields[f.name], record.fields[linkName(f.name)],
+      guard(async value => {
+        let saved;
+        try {
+          saved = await (saving = api("PATCH", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id), { [f.name]:value }));
+        } catch (error) {
+          saving = null;
+          await loadRecords(); // put the old value back
+          throw error;
+        }
+        record.fields = saved.fields;
+        restamp(i, record);
+        say("Saved");
+        if (f.type === "link") await loadRecords();
+        return saved.fields[f.name]; // what the server stored, for the cell to show
+      })))),
+    el("td", { className:"act" },
+      emails && el("button", { className:"link", textContent:"Emails", onclick: guard(() => showEmails(record)) }),
+      sure("Delete", "Delete this row?", async () => {
+        await api("DELETE", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id));
+        await loadRecords();
+      })),
+  )));
+  $("sheet").replaceChildren(el("table", {}, el("thead", {}, head), body));
+  if (!fields.length) $("sheet").append(el("div", { className:"empty", id:"nocols", textContent:"Every column is hidden. Press Columns, then + Add a column, to show some." }));
+  else if (!state.records.length) $("sheet").append(el("div", { className:"empty", textContent: state.search || state.filters.length ? "Nothing matches." : "No rows yet. Press " + $("addrow").textContent + "." }));
+}
+
+// editor returns the control for one cell and calls commit when it changes.
+function editor(field, value, name, commit) {
+  if (field.stamp) {
+    const cell = el("span", { className:"stamp", textContent: stampText(field.name, value) });
+    cell.dataset.field = field.name;
+    return cell;
+  }
+  if (field.type === "bool") {
+    return el("label", { className:"tick" },
+      el("input", { type:"checkbox", checked: value === true || value === 1, onchange: e => commit(e.target.checked) }));
+  }
+  if (field.type === "enum" && field.options) {
+    const select = el("select", { onchange: e => commit(e.target.value || null) },
+      el("option", { value:"", textContent:"" }), ...field.options.map(o => el("option", { value:o, textContent:o })));
+    select.value = value ?? "";
+    return select;
+  }
+  if (field.type === "date") {
+    return el("input", { type:"date", value: value ?? "", onchange: e => commit(e.target.value || null) });
+  }
+  if (field.type === "link") {
+    if (!state.objects.some(o => o.name === field.link_entity)) return el("span", { className:"cell", textContent: name || value || "" });
+    const cell = el("button", { type:"button", className:"link cell", textContent: name || value || "—" });
+    const change = () => pick(field, (id, label) => { cell.textContent = label || "—"; commit(id); });
+    if (!value) { cell.onclick = change; return cell; }
+    // A filled cell opens the row it points at; Change picks another.
+    cell.title = "Open this row";
+    cell.onclick = guard(() => openRow(field.link_entity, value, name || value));
+    return el("span", { className:"linked" }, cell, el("button", { type:"button", className:"link", textContent:"Change", onclick:change }));
+  }
+  if (field.type === "text" || /\n/.test(value ?? "")) return note(field, value ?? "", commit);
+  return field.type === "url" || field.type === "varchar" ? web(field, value, commit) : typed(field, value, commit);
+}
+// typed is a cell that is typed in where it sits.
+function typed(field, value, commit) {
+  const number = ["int", "float", "currency"].includes(field.type);
+  const cell = el("span", { className:"cell", contentEditable:"plaintext-only", textContent: value ?? "" });
+  cell.dataset.field = field.name;
+  let last = cell.textContent;
+  cell.onkeydown = e => {
+    if (e.key === "Enter") { e.preventDefault(); cell.blur(); }
+    if (e.key === "Escape") { cell.textContent = last; cell.blur(); }
+  };
+  cell.onblur = () => {
+    const text = cell.textContent.trim();
+    if (text === last) return;
+    last = text;
+    // The cell then shows what was stored, which can differ from what was typed (acme.com is kept as https://acme.com).
+    Promise.resolve(commit(text === "" ? null : number && !isNaN(Number(text)) ? Number(text) : text)).then(stored => {
+      if (stored == null || String(stored) === cell.textContent || document.activeElement === cell || cell.textContent.trim() !== text) return;
+      cell.textContent = last = String(stored);
+      cell.dispatchEvent(new CustomEvent("stored"));
+    });
+  };
+  return cell;
+}
+
+// webAddress gives the address a cell's text opens, or null when the text is not a web address.
+// Only http and https ever become links. In a Web address field a site name is enough (acme.com);
+// plain text must start with http://, https:// or www., or be a site name with a path (linkedin.com/in/sam).
+// An address with no http:// or https:// gets https:// for the link only; the stored text is not changed.
+function webAddress(text, isWebField) {
+  text = String(text ?? "").trim();
+  if (!text || /\s/.test(text)) return null;
+  let address = text;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(text)) {
+    const site = "([a-z0-9-]+\\.)+[a-z]{2,}(:\\d+)?";
+    const looksLikeOne = /^www\./i.test(text) || new RegExp("^" + site + "/\\S+$", "i").test(text) ||
+      (isWebField && new RegExp("^" + site + "([/?#]\\S*)?$", "i").test(text));
+    if (!looksLikeOne) return null;
+    address = "https://" + text;
+  }
+  try {
+    const url = new URL(address);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+  } catch { return null; }
+}
+// web is a text cell that shows as a link when it holds a web address. The link opens the address in a
+// new browser tab; Edit beside it turns the cell back into one that is typed in, until it is left.
+function web(field, value, commit) {
+  const wrap = el("span", { className:"web" });
+  const type = text => {
+    const cell = typed(field, text, commit);
+    cell.addEventListener("blur", () => draw(cell.textContent.trim()));
+    cell.addEventListener("stored", () => { if (!wrap.contains(document.activeElement)) draw(cell.textContent); });
+    return cell;
+  };
+  const draw = text => {
+    const address = webAddress(text, field.type === "url");
+    if (!address) return wrap.replaceChildren(type(text));
+    const link = el("a", { className:"cell", href:address, target:"_blank", rel:"noopener noreferrer", textContent:text, title:"Opens in a new tab" });
+    link.dataset.field = field.name;
+    wrap.replaceChildren(link, el("button", { type:"button", className:"link", textContent:"Edit", onclick: () => {
+      const cell = type(text);
+      wrap.replaceChildren(cell);
+      cell.focus();
+    } }));
+  };
+  draw(value ?? "");
+  return wrap;
+}
+
+// note is a cell for long text, or any text with line breaks in it. In its row it is one line, cut off.
+// A click, Tab or Enter opens a large box over the sheet to edit it in: Enter starts a new line, leaving
+// the box saves, Ctrl+Enter saves too, Escape puts the old text back. The row never changes height.
+let noteOpened = 0; // when the editing box last opened
+function note(field, text, commit) {
+  const cell = el("span", { className:"cell note", tabIndex:0, textContent:text });
+  cell.dataset.field = field.name;
+  let quiet = false; // set while the cell takes the focus back without opening again
+  const back = () => { quiet = true; cell.focus(); quiet = false; };
+  const step = by => {
+    const all = [...document.querySelectorAll("#sheet :is(.cell[tabindex], .cell[contenteditable], a.cell, input, select, button)")];
+    const next = all[all.indexOf(cell) + by];
+    if (next) next.focus(); else back();
+  };
+  const edit = () => {
+    hidePeek();
+    const at = cell.getBoundingClientRect();
+    // In the new row the box opens just under the row, so it never covers Save and Cancel; it is shorter when
+    // the window ends close below. Only a window with no room under the row puts it over the row, as elsewhere.
+    const under = cell.closest("tr.draft") && innerHeight - at.bottom - 9 >= 90 ? at.bottom + 1 : null;
+    const width = Math.min(Math.max(at.width, 440), innerWidth - 16), height = Math.min(220, under ? innerHeight - under - 8 : innerHeight - 16);
+    const box = el("textarea", { className:"noteedit", value:text });
+    Object.assign(box.style, { width:width + "px", height:height + "px", // kept inside the window at its right and bottom edges
+      left:Math.max(8, Math.min(at.left, innerWidth - width - 8)) + "px", top:(under ?? Math.max(8, Math.min(at.top, innerHeight - height - 8))) + "px" });
+    let done = false;
+    const close = (save, then) => {
+      if (done) return;
+      done = true;
+      const typed = box.value.trim();
+      box.remove();
+      if (save && typed !== text.trim()) { text = typed; cell.textContent = typed; commit(typed === "" ? null : typed); }
+      then?.();
+    };
+    box.onblur = () => close(true);
+    box.onkeydown = e => {
+      if (e.key === "Escape") { e.preventDefault(); close(false, back); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); close(true, back); }
+      else if (e.key === "Tab") { e.preventDefault(); close(true, () => step(e.shiftKey ? -1 : 1)); }
+    };
+    document.body.append(box);
+    box.focus();
+    noteOpened = performance.now();
+  };
+  cell.onfocus = () => { if (!quiet) edit(); };
+  cell.onkeydown = e => { if (e.key === "Enter" || e.key === "F2") { e.preventDefault(); edit(); } };
+  return cell;
+}
+// The whole text of a cut-off cell shows in a box under it while the pointer is on it.
+const peek = el("div", { id:"peek", hidden:true });
+document.body.append(peek);
+function hidePeek() { peek.hidden = true; }
+function showPeek(cell) {
+  const text = cell.textContent;
+  if (cell === document.activeElement || !(cell.scrollWidth > cell.clientWidth || /\n/.test(text))) return hidePeek();
+  peek.textContent = text;
+  peek.hidden = false;
+  const at = cell.getBoundingClientRect(), below = at.bottom + 2;
+  const top = below + peek.offsetHeight > innerHeight - 8 ? at.top - peek.offsetHeight - 2 : below; // above when there is no room below
+  peek.style.top = Math.max(8, top) + "px";
+  peek.style.left = Math.max(8, Math.min(at.left, innerWidth - peek.offsetWidth - 8)) + "px";
+}
+$("sheet").addEventListener("mouseover", e => { const cell = e.target.closest(".cell"); if (cell) showPeek(cell); else hidePeek(); });
+$("sheet").addEventListener("mouseleave", hidePeek);
+// Scrolling the sheet puts both boxes away; the editing box saves, as when leaving it.
+// The scroll that brings a cell into view as it opens does not count.
+$("sheet").addEventListener("scroll", () => { hidePeek(); if (performance.now() - noteOpened > 300) document.querySelector(".noteedit")?.blur(); });
+
+// pick opens a search box over the rows of the linked object.
+function pick(field, choose) {
+  const results = el("div");
+  const search = guard(async text => {
+    const query = new URLSearchParams({ page_size:20 });
+    if (text) query.set("search", text);
+    const found = await api("GET", "/data/" + field.link_entity + "/records?" + query);
+    results.replaceChildren(...found.records.map(r => {
+      const label = r.fields.name || [r.fields.first_name, r.fields.last_name].filter(Boolean).join(" ") || r.id;
+      return el("button", { type:"button", className:"link", style:"display:block", textContent:label,
+        onclick: () => { $("dialog").close(); choose(r.id, label); } });
+    }));
+    if (!found.records.length) results.textContent = "Nothing found.";
+  });
+  open(el("strong", { textContent: field.label }),
+    el("input", { type:"search", placeholder:"Search", oninput: e => search(e.target.value) }), results,
+    el("div", { className:"row" },
+      el("button", { type:"button", textContent:"Clear", onclick: () => { $("dialog").close(); choose(null, ""); } }),
+      el("button", { value:"cancel", textContent:"Cancel" })));
+  search("");
+}
+
+// A new row is typed into the top of the sheet and saved in one go, so
+// required columns can be filled first.
+$("addrow").onclick = () => {
+  if (document.querySelector("#sheet tr.draft")) return;
+  // A hidden field that must be filled in shows while the row is typed, so the row can be saved.
+  const showing = columns().map(f => f.name);
+  const back = columns(true).filter(f => !showing.includes(f.name));
+  if (back.length) {
+    drawGrid(true);
+    say(back.map(f => f.label).join(" and ") + (back.length > 1 ? " must be filled in, so they show" : " must be filled in, so it shows") + " for this new row.");
+  }
+  const body = document.querySelector("#sheet tbody");
+  if (!body) return;
+  document.querySelector("#sheet .empty:not(#nocols)")?.remove();
+  const draft = {};
+  const cells = columns(true).map(f => el("td", {}, f.related ? "" : editor(f, undefined, "", value => draft[f.name] = value)));
+  const save = guard(async () => {
+    document.activeElement.blur();
+    await api("POST", "/data/" + state.tab + "/records", draft);
+    state.page = 1;
+    await loadRecords();
+  });
+  const row = el("tr", { className:"draft" }, el("td", { className:"num", textContent:"new" }), ...cells,
+    el("td", { className:"act" },
+      el("button", { className:"primary", id:"saverow", textContent:"Save", onmousedown: e => e.preventDefault(), onclick: save }),
+      el("button", { className:"link", textContent:"Cancel", onclick: () => drawGrid() })));
+  body.prepend(row);
+  row.querySelector(".cell, input, select")?.focus();
+};
+
+// --- filters ----------------------------------------------------------------
+
+// A filter is { field, value, text }: the list shows only rows whose field has
+// the value, and text is how the filter reads on its chip. All must hold.
+function drawFilters() {
+  const drop = guard(async gone => { state.filters = state.filters.filter(f => f !== gone); await refilter(); });
+  $("filters").replaceChildren(
+    ...state.filters.map(f => el("button", { className:"chip", title:"Remove this filter", textContent: f.text + " ✕", onclick: () => drop(f) })),
+    ...(state.filters.length > 1 ? [el("button", { className:"link", textContent:"Clear filters",
+      onclick: guard(async () => { state.filters = []; await refilter(); }) })] : []));
+}
+async function refilter() {
+  state.page = 1;
+  drawFilters();
+  await loadRecords();
+}
+// setFilter adds a filter, replacing one on the same field.
+async function setFilter(field, value, text) {
+  state.filters = state.filters.filter(f => f.field !== field).concat({ field, value, text });
+  await refilter();
+}
+
+$("filterbtn").onclick = () => {
+  const fields = editable();
+  const which = options(fields.map(f => [f.name, f.label])); which.id = "filterfield";
+  const holder = el("label", {});
+  let value;
+  const show = () => {
+    const f = fields.find(x => x.name === which.value);
+    if (f.type === "enum" && f.options) value = options([["", "(empty)"], ...f.options.map(o => [o, o])], f.options[0]);
+    else if (f.type === "bool") value = options([["true", "Yes"], ["false", "No"]]);
+    else if (f.type === "date") value = el("input", { type:"date" });
+    else if (f.type === "link") value = null;
+    else value = el("input", { placeholder: NUMBERS.includes(f.type) ? "A number" : "Text it contains; leave empty for rows without one" });
+    if (value) value.id = "filtervalue";
+    // A link is chosen from the linked tab's rows, so the filter is exact.
+    const choose = () => pick(f, guard((id, label) => setFilter(f.name, id || "", f.label + ": " + (label || "(empty)"))));
+    holder.replaceChildren(...(value ? ["Value", value] :
+      [el("button", { type:"button", id:"filterpick", textContent:"Choose the " + f.label.toLowerCase() + "…", onclick:choose })]));
+  };
+  which.onchange = show;
+  show();
+  ask("Filter " + tabLabel(), [el("div", { textContent:"Show only the rows where:" }), row("Field", which), holder], async () => {
+    const f = fields.find(x => x.name === which.value);
+    if (f.type === "link") throw new Error("Press the button above to choose the " + f.label.toLowerCase() + ".");
+    const text = value.tagName === "SELECT" ? value.selectedOptions[0].textContent : value.value.trim();
+    await setFilter(f.name, value.value.trim(), f.label + ": " + (text || "(empty)"));
+  }, "Filter");
+};
+
+let typing;
+$("search").oninput = e => {
+  clearTimeout(typing);
+  typing = setTimeout(guard(async () => { state.search = e.target.value.trim(); state.page = 1; await loadRecords(); }), 250);
+};
+$("allcols").onchange = () => { drawGrid(); redrawPanel(); };
+$("refresh").onclick = guard(refresh);
+document.addEventListener("keydown", e => {
+  if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === "KeyR" && !$("app").hidden && !$("dialog").open) { e.preventDefault(); guard(refresh)(); }
+});
+$("prev").onclick = guard(async () => { if (state.page > 1) { state.page--; await loadRecords(); } });
+$("next").onclick = guard(async () => { if (state.page < state.pages) { state.page++; await loadRecords(); } });
+
+// --- custom objects and columns --------------------------------------------
+
+function open(...children) {
+  $("dialogform").replaceChildren(...children);
+  if (!$("dialog").open) $("dialog").showModal();
+}
+const slug = text => text.replace(/^c(?=[A-Z])/, "c_").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").replace(/^(\d)/, "x_$1");
+const plural = word => /[^aeiou]y$/.test(word) ? word.slice(0, -1) + "ies" : /(s|x|z|ch|sh)$/.test(word) ? word + "es" : word + "s";
+
+// ask shows a form and runs submit, keeping the form open if it is refused.
+function ask(title, inputs, submit, verb = "Create") {
+  const error = el("div", { style:"color:#b42318" });
+  const create = el("button", { type:"button", className:"primary", id:"dialogsave", textContent:verb });
+  create.onclick = async () => {
+    try { await submit(); $("dialog").close(); } catch (failure) { error.textContent = failure.message; }
+  };
+  open(el("strong", { textContent:title }), ...inputs, error,
+    el("div", { className:"row" }, el("button", { value:"cancel", textContent:"Cancel" }), create));
+  $("dialogform").onkeydown = e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); create.click(); } };
+}
+
+function newObject() {
+  const label = el("input", { id:"objlabel", placeholder:"e.g. Project" });
+  ask("New custom object", [el("label", {}, "Name (one of them)", label)], async () => {
+    const text = label.value.trim();
+    if (!slug(text)) throw new Error("Give it a name.");
+    const object = await api("POST", "/admin/objects", { name: plural(slug(text)), label:text });
+    await loadObjects();
+    await openTab(object.name);
+  });
+}
+
+const NUMBERS = ["int", "float", "currency"];
+const kindName = type => (TYPES.find(t => t[0] === type) || [type, type])[1];
+const fieldsPath = () => "/admin/objects/" + state.tab + "/fields";
+const rulesPath = () => "/admin/objects/" + state.tab + "/rules";
+// The fields a person can set: not timestamps, ids or linked names.
+const editable = () => state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name) && !f.is_read_only);
+const labelOf = name => (state.fields.find(f => f.name === name) || { label:name }).label;
+const options = (pairs, value) => {
+  const select = el("select", {}, ...pairs.map(([v, textContent]) => el("option", { value:v, textContent })));
+  if (value !== undefined && value !== null) select.value = value;
+  return select;
+};
+const row = (text, control) => el("label", {}, text, control);
+const tick = (text, checked) => {
+  const box = el("input", { type:"checkbox", checked });
+  return [el("label", { className:"tick" }, box, text), box];
+};
+
+async function reloadFields() {
+  state.fields = await api("GET", "/metadata/objects/" + state.tab + "/fields");
+  state.links[state.tab] = links(state.fields);
+  await loadRecords();
+}
+
+// addColumn asks what should appear: one of the tab's fields not showing, a related list, or both.
+function addColumn() {
+  const showing = columns().map(f => f.name);
+  const pickFrom = (id, list, none) => {
+    const hidden = list.filter(f => !showing.includes(f.name));
+    const which = options([["", hidden.length ? "" : none], ...hidden.map(f => [f.name, f.label])]); which.id = id;
+    which.disabled = !hidden.length;
+    return which;
+  };
+  const field = pickFrom("colpick", editable().concat(STAMPS), "Every field is already showing");
+  const list = pickFrom("listpick", related(), related().length ? "Every related list is already showing" : "No other tab links to this one");
+  ask("Add a column", [
+    el("div", { textContent:"Select which field you want to appear." }), row("Field", field),
+    el("div", { textContent:"Or a related list: a link in each row that opens the rows of another tab linked to it." }), row("Related list", list),
+    el("small", { textContent:"To make a new field, press Fields." }),
+  ], async () => {
+    if (!field.value && !list.value) throw new Error("Choose a field or a related list.");
+    [field.value, list.value].filter(Boolean).forEach(name => setColumn(name, true));
+  }, "Add");
+}
+
+function newField() {
+  const label = el("input", { id:"collabel" });
+  const type = options(TYPES); type.id = "coltype";
+  const choices = el("input", { id:"coloptions", placeholder:"Red, Green, Blue" });
+  const target = options(state.objects.map(o => [o.name, o.label_plural])); target.id = "coltarget";
+  const [requiredRow, required] = tick("Must be filled in", false);
+  const choicesRow = row("Choices, separated by commas", choices);
+  const targetRow = row("Which tab", target);
+  choicesRow.hidden = targetRow.hidden = true;
+  type.onchange = () => { choicesRow.hidden = type.value !== "enum"; targetRow.hidden = type.value !== "link"; };
+  ask("New field", [row("Name", label), row("Field type", type), choicesRow, targetRow, requiredRow], async () => {
+    const name = slug(label.value);
+    if (!name) throw new Error("Give it a name.");
+    const field = { name, label: label.value.trim(), type: type.value, is_required: required.checked };
+    if (type.value === "enum") field.options = split(choices.value);
+    if (type.value === "link") {
+      field.name = name.replace(/_id$/, "") + "_id";
+      field.link_entity = target.value;
+    }
+    await api("POST", fieldsPath(), field);
+    await reloadFields();
+    redrawPanel();
+  });
+}
+const split = text => text.split(",").map(s => s.trim()).filter(Boolean);
+const orNull = input => input.value.trim() === "" ? null : Number(input.value);
+
+function editField(field) {
+  const label = el("input", { id:"editlabel", value:field.label });
+  const [requiredRow, required] = tick("Must be filled in", field.is_required);
+  const fallback = el("input", { value: field.default_value ?? "" });
+  const choices = el("input", { value: (field.options || []).join(", ") });
+  const number = value => el("input", { type:"number", step:"any", value: value ?? "" });
+  const min = number(field.min_value), max = number(field.max_value), length = number(field.max_length);
+  const inputs = [row("Name", label), requiredRow];
+  if (field.type === "enum") inputs.push(row("Choices, separated by commas", choices));
+  if (NUMBERS.includes(field.type)) inputs.push(row("Smallest allowed", min), row("Largest allowed", max));
+  if (["varchar", "text"].includes(field.type)) inputs.push(row("Longest allowed, in characters", length));
+  if (field.type !== "link") inputs.push(row("Value on new rows", fallback));
+  ask("Edit field", inputs, async () => {
+    const change = { label: label.value.trim(), is_required: required.checked };
+    if (field.type !== "link") change.default_value = fallback.value.trim() || null;
+    if (field.type === "enum") change.options = split(choices.value);
+    if (NUMBERS.includes(field.type)) Object.assign(change, { min_value: orNull(min), max_value: orNull(max) });
+    if (["varchar", "text"].includes(field.type)) change.max_length = orNull(length);
+    await api("PATCH", fieldsPath() + "/" + field.name, change);
+    await reloadFields();
+    redrawPanel();
+  }, "Save");
+}
+
+// --- side panel --------------------------------------------------------------
+
+let panelShows = "";
+function panel(kind, title, ...children) {
+  panelShows = kind;
+  $("panel").replaceChildren(
+    el("button", { textContent:"Close", style:"float:right", onclick: () => $("panel").hidden = true }),
+    el("h3", { textContent:title }), ...children.filter(Boolean));
+  $("panel").hidden = false;
+}
+const tabLabel = () => state.objects.find(o => o.name === state.tab).label_plural;
+const item = (main, ...actions) => el("div", { className:"item" }, main, ...actions);
+const action = (textContent, fn) => el("button", { className:"link", textContent, onclick: guard(fn) });
+
+const showsPanel = kind => panelShows === kind && !$("panel").hidden;
+// redrawPanel refreshes the list of fields or columns if one is open.
+function redrawPanel() {
+  if (showsPanel("fields")) drawFields();
+  if (showsPanel("columns")) drawColumns();
+}
+const fieldLine = f => el("div", {}, el("strong", { textContent:f.label }), el("br"),
+  el("small", { textContent: f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
+async function deleteField(f) {
+  await api("DELETE", fieldsPath() + "/" + f.name);
+  forget(state.tab, f.name);
+  await reloadFields();
+  redrawPanel();
+}
+
+// grip is the handle a column is dragged by, with a mouse or a finger, to reorder the list.
+// With the keyboard, the up and down arrow keys move the column while the handle has the focus.
+function grip(f) {
+  const handle = el("button", { type:"button", className:"grip", textContent:"⠿", title:"Drag to reorder, or use the up and down arrow keys" });
+  handle.setAttribute("aria-label", "Move " + f.label);
+  const under = e => document.elementFromPoint(e.clientX, e.clientY)?.closest("#panel .item[data-col]");
+  const mark = target => document.querySelectorAll("#panel .item[data-col]").forEach(n => n.classList.toggle("drop", n === target));
+  const mine = () => handle.closest(".item");
+  handle.onpointerdown = e => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    mine().classList.add("dragging");
+    handle.onpointermove = move => mark(under(move) === mine() ? null : under(move));
+  };
+  handle.onpointerup = handle.onpointercancel = e => {
+    if (!handle.onpointermove) return;
+    handle.onpointermove = null;
+    const target = e.type === "pointerup" && under(e);
+    mark(null);
+    mine().classList.remove("dragging");
+    if (target && target.dataset.col !== f.name) placeColumn(f.name, target.dataset.col);
+  };
+  handle.onkeydown = e => {
+    const by = { ArrowUp:-1, ArrowDown:1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    moveColumn(f.name, by);
+    [...document.querySelectorAll("#panel .item[data-col]")].find(n => n.dataset.col === f.name)?.querySelector(".grip").focus();
+  };
+  return handle;
+}
+
+// drawColumns lists the columns showing, each with what can be done to it: drag it to another place,
+// hide it (it stays a field), or delete it (a field you added stops being a field of the tab;
+// its values on every row are erased for good, so the word is Delete).
+const FIELD_GOES = "Delete this field and its values on every row for good? This cannot be undone. Export all data under Account first if you want a copy.";
+function drawColumns() {
+  const all = $("allcols").checked;
+  panel("columns", "Columns · " + tabLabel(),
+    el("button", { className:"primary", id:"showcol", textContent:"+ Add a column", onclick:addColumn }),
+    all && el("p", { textContent:"\"All columns\" is ticked, so every field shows. Untick it to hide, move or delete columns." }),
+    !all && el("p", { textContent:"These are the columns showing, left to right. Drag ⠿ to reorder them. To make or change a field, press Fields." }),
+    !all && !columns().length && el("p", { id:"nocolsnote", textContent:"No columns are showing. Press + Add a column to bring one back." }),
+    ...columns().map(f => {
+      const line = item(!all && grip(f), fieldLine(f),
+        !all && action("Hide", () => setColumn(f.name, false)),
+        !all && f.is_custom && sure("Delete", FIELD_GOES, () => deleteField(f)));
+      line.dataset.col = f.name;
+      return line;
+    }));
+}
+
+function drawFields() {
+  panel("fields", "Fields · " + tabLabel(),
+    el("button", { className:"primary", id:"newfield", textContent:"+ New field", onclick:newField }),
+    ...editable().sort((a, b) => b.is_custom - a.is_custom).map(f => item(fieldLine(f),
+      action("Edit", () => editField(f)),
+      f.is_custom && sure("Delete", FIELD_GOES, () => deleteField(f)))));
+}
+
+const WHEN = {
+  IS_EMPTY:"is empty", IS_NOT_EMPTY:"is filled in", EQUALS:"is", NOT_EQUALS:"is not", CONTAINS:"contains",
+  GREATER_THAN:"is more than", LESS_THAN:"is less than", IS_TRUE:"is ticked", IS_FALSE:"is not ticked",
+};
+const NO_VALUE = ["IS_EMPTY", "IS_NOT_EMPTY", "IS_TRUE", "IS_FALSE"];
+function operatorsFor(type) {
+  if (type === "bool") return ["IS_TRUE", "IS_FALSE"];
+  const list = ["EQUALS", "NOT_EQUALS", "IS_EMPTY", "IS_NOT_EMPTY"];
+  if (NUMBERS.includes(type)) list.push("GREATER_THAN", "LESS_THAN");
+  else if (type !== "date" && type !== "link") list.push("CONTAINS");
+  return list;
+}
+const THEN = [["REQUIRE_VALUE", "a field must be filled in"], ["BLOCK_SAVE", "stop the save"],
+  ["LOCK_FIELDS", "a field cannot be changed"], ["ENFORCE_VALUE", "a field must be"]];
+
+// valueInput is the control for a value of the given field.
+function valueInput(field, value) {
+  if (field.type === "bool") return options([["true", "ticked"], ["false", "not ticked"]], String(value ?? true));
+  if (field.type === "enum" && field.options) return options(field.options.map(o => [o, o]), value);
+  const type = field.type === "date" ? "date" : NUMBERS.includes(field.type) ? "number" : "text";
+  return el("input", { type, value: value ?? "", step: type === "number" ? "any" : undefined });
+}
+function readValue(field, input) {
+  if (field.type === "bool") return input.value === "true";
+  if (NUMBERS.includes(field.type)) {
+    if (input.value.trim() === "") throw new Error("Give a number.");
+    return Number(input.value);
+  }
+  return input.value;
+}
+
+function sentence(rule) {
+  const when = rule.conditions.map(c => labelOf(c.field_name) + " " + (WHEN[c.operator] || c.operator.toLowerCase().replaceAll("_", " "))
+    + (NO_VALUE.includes(c.operator) ? "" : " " + (c.values || [c.value]).join(", "))).join(rule.condition_logic === "OR" ? " or " : " and ");
+  const then = rule.actions.map(a => ({
+    REQUIRE_VALUE: () => a.fields.map(labelOf).join(", ") + " must be filled in",
+    BLOCK_SAVE: () => "the save is stopped",
+    LOCK_FIELDS: () => a.fields.map(labelOf).join(", ") + " cannot be changed",
+    ENFORCE_VALUE: () => labelOf(a.field_name) + " must be " + a.value,
+  })[a.type]()).join("; ");
+  return (when ? "If " + when + ", " : "Always: ") + then;
+}
+// The form handles one condition and one action; bigger rules come from the API.
+const fitsForm = rule => rule.conditions.length <= 1 && rule.actions.length === 1 && (rule.actions[0].fields || []).length <= 1;
+
+async function drawRules() {
+  const tab = state.tab;
+  const { rules } = await api("GET", rulesPath());
+  if (tab !== state.tab) return;
+  const change = async (rule, body, method = "PATCH") => {
+    await api(method, rulesPath() + "/" + rule.id, body);
+    await drawRules();
+  };
+  panel("rules", "Rules · " + tabLabel(),
+    el("button", { className:"primary", id:"newrule", textContent:"+ New rule", onclick: () => editRule() }),
+    ...rules.map(rule => item(
+      el("input", { type:"checkbox", checked:rule.enabled, title:"On", onchange: guard(e => change(rule, { enabled:e.target.checked })) }),
+      el("div", {}, el("strong", { textContent:rule.name }), el("br"), el("small", { textContent:sentence(rule) })),
+      fitsForm(rule) && action("Edit", () => editRule(rule)),
+      sure("Delete", "Delete this rule?", () => change(rule, undefined, "DELETE")))),
+    ...(rules.length ? [] : [el("p", { textContent:"No rules yet. A rule is checked each time a row is saved." })]));
+}
+
+function editRule(rule) {
+  const fields = editable();
+  const byName = name => fields.find(f => f.name === name) || fields[0];
+  const condition = rule?.conditions[0], then = rule?.actions[0];
+  const name = el("input", { id:"rulename", value: rule?.name ?? "" });
+  const [newRow, onCreate] = tick("Check new rows", rule?.trigger_on_create ?? true);
+  const [editRow, onUpdate] = tick("Check edits", rule?.trigger_on_update ?? true);
+  const choose = fields.map(f => [f.name, f.label]);
+  const whenField = options([["", "(always)"], ...choose], condition?.field_name ?? ""); whenField.id = "whenfield";
+  const operator = el("select", { id:"whenop" });
+  const whenValue = el("span"), thenValue = el("span");
+  const thenType = options(THEN, then?.type ?? "REQUIRE_VALUE"); thenType.id = "thentype";
+  const thenField = options(choose, then?.fields?.[0] ?? then?.field_name); thenField.id = "thenfield";
+  const message = el("input", { id:"rulemessage", value: then?.error_message ?? "", placeholder:"e.g. Add a phone number" });
+  let whenInput, thenInput;
+  const operatorRow = row("", operator), whenValueRow = row("", whenValue);
+  const fieldRow = row("Which field", thenField), valueRow = row("Value", thenValue);
+  const drawWhen = keepValue => {
+    const field = whenField.value && byName(whenField.value);
+    operatorRow.hidden = whenValueRow.hidden = !field;
+    if (!field) return;
+    const list = operatorsFor(field.type);
+    const current = keepValue ? condition.operator : list[0];
+    // An operator set through the API stays selectable.
+    operator.replaceChildren(...[...new Set([...list, current])].map(o => el("option", { value:o, textContent: WHEN[o] || o })));
+    operator.value = current;
+    whenInput = valueInput(field, keepValue ? condition.value : undefined);
+    whenInput.id = "whenvalue";
+    whenValue.replaceChildren(whenInput);
+    whenValueRow.hidden = NO_VALUE.includes(current);
+  };
+  const drawThen = keepValue => {
+    fieldRow.hidden = thenType.value === "BLOCK_SAVE";
+    valueRow.hidden = thenType.value !== "ENFORCE_VALUE";
+    thenInput = valueInput(byName(thenField.value), keepValue ? then.value : undefined);
+    thenValue.replaceChildren(thenInput);
+  };
+  whenField.onchange = () => drawWhen(false);
+  operator.onchange = () => whenValueRow.hidden = NO_VALUE.includes(operator.value);
+  thenType.onchange = () => drawThen(false);
+  thenField.onchange = () => drawThen(false);
+  drawWhen(!!condition);
+  drawThen(then?.type === "ENFORCE_VALUE");
+  ask(rule ? "Edit rule" : "New rule", [row("Rule name", name), newRow, editRow,
+    row("Only if", whenField), operatorRow, whenValueRow, row("Then", thenType), fieldRow, valueRow,
+    row("Message shown when refused", message)], async () => {
+    const conditions = [];
+    if (whenField.value) {
+      const c = { field_name:whenField.value, operator:operator.value };
+      if (!NO_VALUE.includes(c.operator)) c.value = readValue(byName(c.field_name), whenInput);
+      conditions.push(c);
+    }
+    const act = { type:thenType.value, error_message:message.value.trim() };
+    if (act.type === "ENFORCE_VALUE") {
+      act.field_name = thenField.value;
+      act.value = readValue(byName(thenField.value), thenInput);
+    } else if (act.type !== "BLOCK_SAVE") act.fields = [thenField.value];
+    await api(rule ? "PATCH" : "POST", rulesPath() + (rule ? "/" + rule.id : ""),
+      { name:name.value.trim(), trigger_on_create:onCreate.checked, trigger_on_update:onUpdate.checked, conditions, actions:[act] });
+    await drawRules();
+  }, "Save");
+}
+
+// --- account -----------------------------------------------------------------
+
+function changePassword() {
+  const secret = (id, autocomplete) => el("input", { type:"password", id, autocomplete });
+  const current = secret("pwcurrent", "current-password"), next = secret("pwnew", "new-password");
+  ask("Change password", [row("Current password", current), row("New password", next)], async () => {
+    keep(await call("POST", "/v1/auth/password", { current_password:current.value, new_password:next.value }));
+    say("Password changed");
+  }, "Save");
+}
+
+// copyRow shows a value with a button that copies it.
+function copyRow(id, text) {
+  const value = el("code", { id, textContent:text });
+  const button = el("button", { type:"button", id:id + "copy", textContent:"Copy" });
+  button.onclick = guard(async () => {
+    // Without https a browser has no clipboard to write to, so the old way is used.
+    getSelection().selectAllChildren(value);
+    if (navigator.clipboard) await navigator.clipboard.writeText(text); else document.execCommand("copy");
+    button.textContent = "Copied";
+    setTimeout(() => button.textContent = "Copy", 2000);
+  });
+  return el("div", { className:"copyrow" }, value, button);
+}
+
+function newKey() {
+  const name = el("input", { id:"keyname", placeholder:"e.g. My assistant" });
+  ask("New key", [row("What is it for?", name)], async () => {
+    if (!name.value.trim()) throw new Error("Give it a name.");
+    await drawAccount((await call("POST", "/v1/auth/keys", { name:name.value.trim() })).key);
+  });
+}
+
+// exportAll has the browser save the file straight to disk, so a large CRM
+// never has to fit in this page's memory. A form is used because a plain
+// download cannot carry the sign-in any other way.
+async function exportAll() {
+  await call("GET", "/v1/auth/me"); // renews the sign-in first if it is due
+  const form = el("form", { method:"post", action:"/v1/t/" + encodeURIComponent(state.tenant) + "/export", hidden:true },
+    el("input", { type:"hidden", name:"access_token", value:store.get("access") }));
+  document.body.append(form);
+  form.submit();
+  form.remove();
+  say("Export started: look in your downloads");
+}
+
+// readVersion asks which version runs and whether a newer one is waiting, and
+// shows or clears Update Ready on the Account button to match. It shows only
+// when the Update section below offers the newer version too.
+async function readVersion() {
+  const v = await call("GET", "/v1/version");
+  $("updateready").hidden = !(v.checker && !v.asked && v.newer);
+  return v;
+}
+// checkUpdate runs as lists load, at most once a minute. It is not on a timer:
+// a page left alone must not keep its sign-in alive. A failure changes nothing.
+let versionRead = 0;
+function checkUpdate() {
+  if (Date.now() - versionRead < 60000) return;
+  versionRead = Date.now();
+  readVersion().catch(() => {});
+}
+
+// updateSection shows which version runs, whether a newer one is on GitHub, and
+// the button that brings it in. The work is done by the checker on the server
+// (update.sh), within a minute of the press; nothing updates without a press.
+function updateSection(v) {
+  const when = text => new Date(text).toLocaleString();
+  const send = what => async () => { await call("POST", "/v1/update", { what }); await drawAccount(); };
+  let button = null, state;
+  if (!v.checker) {
+    state = el("p", { id:"updatestate", textContent:"To update, run ./update.sh on the computer that runs the CRM. " +
+      "For an Update button here, run ./update.sh checker on there." });
+  } else if (v.asked === "update") {
+    state = el("p", { id:"updatestate", className:"fresh", textContent:"Updating. This takes a few minutes, and the CRM stops answering for a few seconds. " +
+      "This page reloads by itself when the newer version is running." });
+  } else if (v.asked === "look") {
+    state = el("p", { id:"updatestate", textContent:"Looking for a newer version. This takes up to a minute." });
+  } else if (v.newer) {
+    button = sure("Update", "Save a copy of your data, then restart the CRM on the newer version?", send("update"));
+    button.id = "updatenow";
+    state = el("p", { id:"updatestate", className:"fresh" }, "A newer version is ready: ", el("strong", { textContent:v.newer.title }), el("br"),
+      el("small", { textContent:when(v.newer.date) + " · " + v.newer.id }));
+  } else {
+    button = el("button", { id:"looknow", textContent:"Look now", onclick:guard(send("look")) });
+    state = el("p", { id:"updatestate", textContent:"This is the newest version." + (v.looked ? " Last looked " + when(v.looked) + "." : "") });
+  }
+  if (v.asked) watchUpdate(v);
+  return el("section", {},
+    el("div", { className:"head" }, el("h3", { textContent:"Update" }), button),
+    v.id
+      ? el("p", { id:"version" }, "This CRM runs: ", el("strong", { textContent:v.title }), el("br"),
+          el("small", { textContent:when(v.date) + " · " + v.id }))
+      : el("p", { id:"version", textContent:"Which version this CRM runs is not known: it was started without ./start.sh, which is what records it." }),
+    state,
+    v.result && el("p", { id:"updateresult" },
+      el("small", { style: v.result.ok ? "" : "color:#b42318", textContent:"Last update, " + when(v.result.at) + ": " + v.result.message })),
+    el("p", {}, el("small", { textContent:"Nothing updates by itself: each update is pressed here. An update first saves a copy of your data " +
+      "on the server. If the newer version does not start, the old program is put back; your data is left as it is, and the saved copy is kept." })));
+}
+
+// watchUpdate waits for what was asked. A newer version running means this
+// page is the old one, so it reloads; otherwise the section is drawn again.
+// The CRM not answering for a moment is expected, and waited out.
+let watching = null;
+function watchUpdate(was) {
+  clearTimeout(watching);
+  watching = setTimeout(async () => {
+    let now = null;
+    try { now = await readVersion(); } catch (error) { if (error.status === 401) return; }
+    if (now && now.id !== was.id) return location.reload();
+    if (now && !now.asked) { if (showsPanel("account")) await drawAccount(); return; }
+    watchUpdate(was);
+  }, 3000);
+}
+
+// made is the key just made, shown until the panel is next drawn.
+async function drawAccount(made) {
+  const { keys } = await call("GET", "/v1/auth/keys");
+  const signout = await call("GET", "/v1/auth/signout-time");
+  const version = await readVersion();
+  const signoutTime = el("select", { id:"signouttime" },
+    ...signout.choices.map(c => el("option", { value:c.minutes, textContent:c.label, selected:c.minutes === signout.minutes })));
+  signoutTime.onchange = guard(async () => {
+    await call("POST", "/v1/auth/signout-time", { minutes:Number(signoutTime.value) });
+    say("Sign-out time saved");
+  });
+  const address = location.origin + "/v1/t/" + state.tenant + "/mcp";
+  const when = text => new Date(text).toLocaleDateString();
+  const section = (title, button, ...children) => el("section", {},
+    el("div", { className:"head" }, el("h3", { textContent:title }), button), ...children.filter(Boolean));
+  panel("account", "Account",
+    section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),
+      el("p", { textContent:"The password you sign in with." })),
+    section("Sign-out time", signoutTime,
+      el("p", { textContent:"How long the CRM may sit unused before it signs you out, on every device. " +
+        "Even in steady use you sign in again once a day, or once in the time chosen here when that is longer." }),
+      el("p", { textContent:"A longer time is handier, but anyone who gets to this browser in that time is in. " +
+        "Keep it short on a shared computer. Keys are not affected." })),
+    section("Keys", el("button", { className:"primary", id:"newkey", textContent:"+ New key", onclick:newKey }),
+      el("p", { textContent:"A key lets a program or AI assistant read, change and delete your data. Give it only to ones you trust." }),
+      made && el("div", { className:"fresh" }, el("p", { textContent:"Copy this key now. It is not shown again." }), copyRow("newkeyvalue", made)),
+      ...keys.map(k => item(
+        el("div", {}, el("strong", { textContent:k.name }), el("br"),
+          el("small", { textContent:"ends " + k.hint + " · made " + when(k.created_at) + (k.last_used_at ? " · last used " + when(k.last_used_at) : " · never used") })),
+        sure("Remove", "Anything using this key stops working.", async () => {
+          await call("DELETE", "/v1/auth/keys/" + k.id);
+          await drawAccount();
+        }))),
+      !keys.length && el("p", { textContent:"No keys yet." })),
+    section("Connect an AI assistant", null,
+      el("p", { textContent:"Give the assistant this address and a key." }), copyRow("mcpaddress", address)),
+    section("Export", el("button", { id:"exportall", textContent:"Export all data", onclick:guard(exportAll) }),
+      el("p", { textContent:"Downloads one file with everything in this CRM: every object with its fields, rules and rows, " +
+        "and the emails filed on them. Passwords, keys and the Gmail connection are left out." })),
+    updateSection(version),
+    section("Objects", el("button", { id:"newtab", textContent:"New object", onclick:newObject }),
+      el("p", { textContent:"Make your own object, such as Projects. It gets its own tab along the top." }),
+      // The objects the person made. Deleting one erases its rows for good, so its name must be typed.
+      ...state.objects.filter(o => o.is_custom).map(o => item(
+        el("div", {}, el("strong", { textContent:o.label_plural })),
+        sureTyped("Delete", o.label_plural, "Delete " + o.label_plural + " and all its rows for good? This cannot be undone. " +
+          "Use Export all data above first if you want a copy. Type " + o.label_plural + " to delete it.", async () => {
+          await api("DELETE", "/admin/objects/" + o.name);
+          forget(o.name);
+          await loadObjects();
+          if (state.tab === o.name) return openTab("accounts");
+          drawTabs();
+          await drawAccount();
+        })))));
+}
+
+$("accountbtn").onclick = guard(() => drawAccount());
+$("addcol").onclick = drawColumns;
+$("fieldsbtn").onclick = () => drawFields();
+$("rulesbtn").onclick = guard(drawRules);
+
+// --- emails -----------------------------------------------------------------
+
+async function showEmails(record) {
+  const { emails: mail } = await api("GET", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id) + "/emails");
+  const name = record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ");
+  panel("emails", "Emails · " + name,
+    ...mail.map(m => el("article", {},
+      el("strong", { textContent: m.fields.subject || "(no subject)" }), el("br"),
+      el("small", { textContent: m.fields.from + " → " + [].concat(m.fields.to || []).join(", ") }), el("br"),
+      el("small", { textContent: new Date(m.fields.at).toLocaleString() }),
+      el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }))),
+    ...(mail.length ? [] : [el("p", { textContent:"No emails yet." })]));
+}
+
+// --- Gmail ------------------------------------------------------------------
+
+// gapText says what became of the email that arrived during a long stop.
+function gapText(gap) {
+  const found = gap.found.toLocaleString() + (gap.found === 1 ? " email" : " emails");
+  return "The sync was stopped for a long time, from " + new Date(gap.since).toLocaleString() + ". " +
+    (gap.left ? "Catching up: " + (gap.found - gap.left).toLocaleString() + " of " + found + " from then on read so far."
+      : gap.found ? "It has caught up: " + found + " from then on " + (gap.found === 1 ? "was" : "were") + " read."
+      : "No email had arrived.");
+}
+// olderText says how far a mailbox's older email has got.
+function olderText(o) {
+  if (!o) return "Only new email is copied. To add what came before, choose how far back:";
+  const reach = o.since ? "since " + new Date(o.since).toLocaleDateString() : "of any age";
+  const counts = o.seen.toLocaleString() + " looked at, " + o.filed.toLocaleString() + " filed";
+  if (o.state === "running") return "Bringing in older email " + reach + ": " + counts + " so far. " +
+    (o.error ? "Waiting: " + o.error + ". It carries on by itself." : "It works in the background, about 7,000 emails an hour.");
+  return (o.state === "done" ? "Older email " + reach + " is in: " : "Stopped: ") + counts + ". To run it again, choose how far back:";
+}
+
+let gmailTimer;
+// changeKeys shows the setup steps again, to replace keys already saved.
+async function drawGmail(changeKeys) {
+  clearTimeout(gmailTimer);
+  const status = await api("GET", "/google");
+  if (state.tab !== "~gmail") return;
+  const box = el("div", { id:"gmail" });
+  $("sheet").replaceChildren(box);
+  if (!status.configured || changeKeys) {
+    const id = el("input", { autocomplete:"off", spellcheck:false, placeholder:"ends in .apps.googleusercontent.com" });
+    const secret = el("input", { type:"password", autocomplete:"off" });
+    const code = textContent => el("code", { textContent });
+    const bold = textContent => el("strong", { textContent });
+    // A mailbox connected before the Google app went away is still here: say so, above the steps.
+    if (!changeKeys) for (const c of status.connections) box.append(el("section", {},
+      el("strong", { textContent:c.email }),
+      el("div", { textContent:c.reconnect || "This mailbox waits until a Google app is set up below." }),
+      sure("Disconnect", "Emails already copied stay.", async () => {
+        await api("DELETE", "/google/" + encodeURIComponent(c.email));
+        await drawGmail();
+      })));
+    box.append(...[
+      el("p", {}, bold(!changeKeys ? (status.connections.length ? "Gmail has no Google app to sign in with." : "Gmail is not connected yet.") : status.keys === "relay" ? "Use your own Google app." : "Change your Google app's keys.")),
+      !changeKeys && el("p", { textContent:"Once it is, the CRM reads your new mail and files it on the contacts and accounts you already have: " +
+        "the subject and a short preview. It only reads. It never sends or changes mail." }),
+      !changeKeys && el("p", { textContent:"What is missing: Google lets a program read Gmail only through a Google app, and this CRM has none yet. " +
+        "Making your own is free and takes about ten minutes, once." }),
+      el("ol", {},
+        el("li", {}, "Open the ", el("a", { href:"https://console.cloud.google.com/", target:"_blank", rel:"noopener", textContent:"Google Cloud console" }),
+          ", create a project and turn on the ", bold("Gmail API"), "."),
+        el("li", {}, "Set up the ", bold("OAuth consent screen"), " for ", bold("External"), " users, then publish it so its status is ",
+          bold("In production"), ". Left in Testing, Google drops the mailbox after 7 days."),
+        el("li", {}, "Create an ", bold("OAuth client ID"), " of type ", bold("Web application"), ". As its redirect URI, paste this address:",
+          el("div", { className:"copy" }, code(status.redirect_uri),
+            el("button", { textContent:"Copy", onclick: guard(async () => { await navigator.clipboard.writeText(status.redirect_uri); say("Copied"); }) }))),
+        el("li", {}, "Google now shows a client ID and a client secret. Paste both here:",
+          el("form", { className:"keys", onsubmit: guard(async event => {
+              event.preventDefault();
+              await api("PUT", "/google/keys", { client_id:id.value, client_secret:secret.value });
+              await drawGmail();
+              say("Keys saved. Now press Connect Gmail.");
+            }) },
+            el("label", {}, "Client ID", id), el("label", {}, "Client secret", secret),
+            el("div", {}, el("button", { className:"primary", textContent:"Save keys" }), " ",
+              changeKeys && el("button", { type:"button", className:"link", textContent:"Cancel", onclick: guard(() => drawGmail()) })))),
+        el("li", {}, "Press ", bold("Connect Gmail"), " and sign in to Google with your own email. ",
+          "Google will warn that it has not checked the app: it is yours, so choose to continue.")),
+      el("p", { className:"dim", textContent:"The keys are kept on this CRM's own server and the secret is never shown again." +
+        (!changeKeys ? "" : status.keys === "relay" ? " A mailbox already connected through the shared sign-in stays connected that way."
+          : " A mailbox connected with the old keys must be connected again.") })].filter(Boolean));
+    return;
+  }
+  const act = (textContent, className, fn) => el("button", { textContent, className, onclick: guard(fn) });
+  for (const c of status.connections) {
+    const set = (key, value) => guard(async () => { await api("PATCH", "/google/" + encodeURIComponent(c.email), { [key]:value }); say("Saved"); })();
+    const box2 = (key, text) => el("label", {}, el("input", { type:"checkbox", checked:c[key], 
+      onchange: e => set(key, e.target.checked) }), " " + text);
+    const source = c.sources[0] || {};
+    const olderPath = "/google/older/" + encodeURIComponent(c.email);
+    const running = c.older && c.older.state === "running";
+    const howFar = options([["30", "Last 30 days"], ["90", "Last 90 days"], ["365", "Last year"], ["0", "Everything"]]);
+    box.append(el("section", {},
+      el("strong", { textContent:c.email }),
+      el("div", { textContent: c.reconnect ? c.reconnect : c.needs_reconnect ? "Google access was withdrawn. Connect it again."
+        : source.last_error ? "Last check failed: " + source.last_error
+        : source.last_synced_at ? "Last checked " + new Date(source.last_synced_at).toLocaleString() : "Not checked yet" }),
+      source.gap && el("div", { textContent:gapText(source.gap) }),
+      box2("auto_add_email", "Add new people after you reply to them"),
+      box2("store_body", "Keep the full text of emails"),
+      el("div", { className:"older" },
+        el("div", { className:"oldertext", textContent:olderText(c.older) }),
+        running ? act("Stop", "", async () => { await api("DELETE", olderPath); await drawGmail(); })
+          : el("span", {}, howFar, " ", act("Bring in older email", "", async () => {
+              await api("POST", olderPath, { days:Number(howFar.value) });
+              await drawGmail();
+              say("Started. Only email with people already in the CRM is kept.");
+            }))),
+      sure("Disconnect", "Emails already copied stay.", async () => {
+        await api("DELETE", "/google/" + encodeURIComponent(c.email));
+        await drawGmail();
+      })));
+  }
+  const shared = status.keys === "relay";
+  if (!status.connections.length) box.append(el("p", { textContent:"No mailbox connected. New email is copied from the moment you connect." }));
+  if (shared && !status.connections.length) box.append(el("p", { textContent:"Press Connect with Google and sign in with your own email. " +
+    "The CRM then reads your new mail and files it on the contacts and accounts you already have: the subject and a short preview. It only reads. It never sends or changes mail." }));
+  const { skipped } = await api("GET", "/google/skipped");
+  if (state.tab !== "~gmail") return;
+  setSkipped(skipped.length);
+  if (skipped.length) {
+    const path = s => "/google/skipped/" + encodeURIComponent(s.email);
+    box.append(el("h3", { textContent:"Not added" }),
+      el("p", { textContent:"A rule of yours refused these. Change the rule, then press Add. Dismiss takes a person off this list for good." }),
+      ...skipped.map(s => el("section", { className:"skipped" },
+        el("strong", { textContent: s.name ? s.name + " <" + s.email + ">" : s.email }),
+        el("div", { textContent:(s.what === "account" ? "Company refused: " : "Person refused: ") + s.reason }),
+        act("Add", "", async () => {
+          try { await api("POST", path(s) + "/add"); }
+          catch (error) { await drawGmail(); throw error; } // show the new reason
+          await drawGmail();
+          say("Added " + s.email);
+        }), " ",
+        act("Dismiss", "link", async () => { await api("DELETE", path(s)); await drawGmail(); }))));
+  }
+  box.append(act(shared ? "Connect with Google" : "Connect Gmail", "primary", async () => {
+    const { url } = await api("POST", "/google/connect");
+    location.assign(url);
+  }), " ");
+  if (status.connections.length) box.append(act("Check now", "", async () => { await api("POST", "/google/sync"); await drawGmail(); say("Checked"); }));
+  // While older email is coming in, the counts follow it. A finished run redraws the mailbox.
+  const follow = async () => {
+    if (state.tab !== "~gmail" || !box.isConnected) return;
+    const { connections } = await api("GET", "/google");
+    if (state.tab !== "~gmail" || !box.isConnected) return;
+    if (!connections.some(c => c.older && c.older.state === "running")) return drawGmail();
+    box.querySelectorAll(".oldertext").forEach((node, i) => { if (connections[i]) node.textContent = olderText(connections[i].older); });
+    gmailTimer = setTimeout(guard(follow), 5000);
+  };
+  if (status.connections.some(c => c.older && c.older.state === "running")) gmailTimer = setTimeout(guard(follow), 5000);
+  if (status.keys === "screen") box.append(el("p", { className:"dim" }, "Google app: " + status.client_id + " ",
+    act("Change keys", "link", () => drawGmail(true)), " ",
+    // With a relay to fall back on, the typed keys can be dropped again.
+    status.relay && sure("Use the shared sign-in instead", "A mailbox connected with these keys must be connected again.", async () => {
+      await api("DELETE", "/google/keys");
+      await drawGmail();
+    })));
+  if (shared) box.append(el("p", { className:"dim" }, "Sign-in goes through " + status.relay + ", which holds the shared Google app. ",
+    act("Use your own Google app instead", "link", () => drawGmail(true))));
+}
+
+// --- start ------------------------------------------------------------------
+
+// resume starts the CRM when this browser holds a sign-in. Only a refusal shows the form, which call has done
+// by then; a server that is busy or not answering is said as that and tried again.
+async function resume() {
+  try {
+    await start();
+    $("waiting").hidden = true;
+  } catch (error) {
+    if (error.status === 401) return;
+    $("waiting").textContent = (error.status === 429 ? "Too many requests from this computer just now." :
+      "The CRM is not answering.") + " You are still signed in. Trying again in a few seconds.";
+    $("waiting").hidden = false;
+    setTimeout(resume, 5000);
+  }
+}
+if (store.get("access")) resume();
+else showAuth();
+// When another tab signs in, a tab that is showing the form opens too.
+window.addEventListener("storage", event => {
+  if (event.key === "crm.access" && event.newValue && !$("auth").hidden) resume();
+});
+</script>
+</body>
+</html>
