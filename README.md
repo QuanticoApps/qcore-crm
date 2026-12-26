@@ -1,3 +1,5 @@
+![Quantico Core: a free CRM backend with single-button deploy, which you can modify to fit your needs](docs/quantico-core.png)
+
 # qcore-crm
 
 A small CRM: accounts, contacts, a task list, custom objects, your own fields and validation rules, and Gmail sync.
