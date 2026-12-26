@@ -1,0 +1,75 @@
+# Use the API
+
+## Set it up with the API
+
+What you do on [the screens](screens.md) can be scripted. Sign in, keep the token, and call the API:
+
+```sh
+B=http://localhost:8080
+SESSION=$(curl -s $B/v1/auth/login -d '{"email":"you@example.com","password":"your password"}')
+TOKEN=$(echo "$SESSION" | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')
+ORG=$B/v1/t/$(echo "$SESSION" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tenant_id"])')
+AUTH="Authorization: Bearer $TOKEN"
+
+# a custom object. Names you make start with "c_": this one comes back as c_projects
+# (cProject and c_projects are taken as the same name), and built-in names never do.
+# Custom names made before this rule are renamed the same way the next time the CRM is set up:
+# opportunities becomes c_opportunities, with its rows, links and rules. The old address then answers 404.
+curl -s -H "$AUTH" $ORG/admin/objects -d '{"name":"projects","label":"Project"}'
+
+# a field on it
+curl -s -H "$AUTH" $ORG/admin/objects/c_projects/fields \
+  -d '{"name":"budget","label":"Budget","type":"currency","min_value":0}'
+
+# a validation rule
+curl -s -H "$AUTH" $ORG/admin/objects/c_projects/rules -d '{
+  "name": "Large projects need a name",
+  "conditions": [{"field_name":"c_budget","operator":"GREATER_THAN","value":10000}],
+  "actions": [{"type":"REQUIRE_VALUE","fields":["name"],"error_message":"Name it"}]
+}'
+
+# a row
+curl -s -H "$AUTH" $ORG/data/c_projects/records -d '{"name":"Refit","c_budget":500}'
+```
+
+A sign-in token lasts while you keep using it: 30 minutes idle, 24 hours at most. For anything that runs on its own, use a key.
+
+## Keys for programs
+
+Under **Account**, choose **+ New key**. The key is shown once. Use it in place of the sign-in token:
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" $ORG/data/contacts/records
+```
+
+A key lasts until you remove it. It can read, change and delete your data and set-up, but cannot change your password or make other keys. Treat it like a password.
+
+## AI assistants
+
+See [Connect an AI agent](agents.md). You need a key and the address shown under **Account**; `./keygen.sh you@example.com` makes a key from the command line.
+
+## The calls
+
+Paths below start with `/v1/t/{organisation}`.
+
+| Do | Call |
+|---|---|
+| Objects | `GET /metadata/objects`, `POST /admin/objects`, `DELETE /admin/objects/{object}` |
+| Fields | `GET /metadata/objects/{object}/fields`, `POST /admin/objects/{object}/fields`, `PATCH` or `DELETE .../fields/{field}` |
+| Rules | `GET` or `POST /admin/objects/{object}/rules`, `PATCH` or `DELETE .../rules/{id}` |
+| Rows | `GET` or `POST /data/{object}/records`, `GET`, `PATCH` or `DELETE .../records/{id}` |
+| A row's emails | `GET /data/{object}/records/{id}/emails` |
+| Skipped by sync | `GET /google/skipped`, `POST /google/skipped/{email}/add`, `DELETE /google/skipped/{email}` |
+| AI assistants | `POST /mcp` |
+
+`{object}` is `accounts`, `contacts`, `tasks` or the name of a custom object.
+
+**Sort rows:** add `?sort_by=field&sort_dir=asc` (or `desc`) to `GET /data/{object}/records`. Any field of the object works, and so do `id`, `created_at`, `updated_at`, `created_by` and `updated_by`. The whole list is sorted before it is cut into pages. Text ignores capitals, a link sorts by the linked row's name, and rows with no value come last either way. Without it, or with a field the object does not have, the newest rows come first.
+
+**Filter rows:** add `?filter=field:value` to `GET /data/{object}/records`, as many times as you like; a row must pass them all. Text matches when it contains the value, whatever the case. Choices, links (give the linked row's id), dates, numbers, `true`/`false` and `id` must equal it. An empty value (`?filter=phone:`) finds the rows without one.
+
+**Field types:** `varchar`, `text`, `int`, `float`, `currency`, `bool`, `date`, `datetime`, `email`, `phone`, `url`, `enum` (with `options`), `link` (with `link_entity`).
+
+**Field settings:** `is_required`, `default_value`, `options`, `min_value`, `max_value`, `max_length`, `pattern`.
+
+**Rules:** `conditions` compare a field with `EQUALS`, `NOT_EQUALS`, `IN`, `NOT_IN` (these two take `values`), `IS_EMPTY`, `IS_NOT_EMPTY`, `GREATER_THAN`, `LESS_THAN`, `GREATER_EQUAL`, `LESS_EQUAL`, `CHANGED`, `CHANGED_TO`, `CHANGED_FROM`, `IS_TRUE`, `IS_FALSE`, `CONTAINS`, `STARTS_WITH` or `ENDS_WITH`. Join them with `condition_logic` `AND` or `OR`; no conditions means always. `actions` are `REQUIRE_VALUE`, `BLOCK_SAVE`, `LOCK_FIELDS` or `ENFORCE_VALUE` (with `field_name` and `value`). Turn one off with `"enabled": false`.

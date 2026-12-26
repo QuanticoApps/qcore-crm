@@ -4,7 +4,7 @@ One small program at one fixed address, so that people can connect Gmail to thei
 
 Google only returns a sign-in to an address registered on the Google app. Every CRM lives at a different address, so they share this one: the CRM sends the browser here, Google returns here, and the relay hands the sign-in back to the CRM that asked.
 
-It is not switched on anywhere yet. A CRM uses a relay only when it is given one (`QCORE_GOOGLE_RELAY`, see the main README).
+It is not switched on anywhere yet. A CRM uses a relay only when it is given one (`QCORE_GOOGLE_RELAY`, see [Gmail sync](../docs/gmail.md)).
 
 ## What it holds and what it does not
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End to end over HTTP: set up fields and rules as the README shows, then run
+# End to end over HTTP: set up fields and rules as docs/api.md shows, then run
 # Gmail sync against the stand-in in fake_google.py. Needs go, curl, python3.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,6 +14,10 @@ fail() { echo "FAIL: $*"; exit 1; }
 json() { python3 -c 'import json,sys; v=json.load(sys.stdin)
 for k in sys.argv[1].split("."): v=v[int(k)] if isinstance(v,list) else v[k]
 print(v)' "$1"; }
+
+# The Deploy on Railway button is in the README and in a guide: one address.
+[ "$(grep -rhoE 'https://railway\.com/(deploy|template|new/template)/[^) ]+' README.md docs | sort -u | wc -l)" -le 1 ] ||
+  fail "the README and docs/railway.md give different addresses for the Railway button"
 
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &

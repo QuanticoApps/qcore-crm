@@ -46,7 +46,7 @@ There is no two-step sign-in. Use a long password, and keep the server updated.
 
 ## Gmail on a hosted CRM
 
-Set the redirect URI in your Google app to `https://crm.example.com/public/google/callback`. The **Gmail** tab shows the exact address for your copy and takes the client ID and secret; you can also put them in `.env`. With a sign-in relay (`QCORE_GOOGLE_RELAY`, see the README) you need no Google app, but the relay's publisher must list your address first.
+Set the redirect URI in your Google app to `https://crm.example.com/public/google/callback`. The **Gmail** tab shows the exact address for your copy and takes the client ID and secret; you can also put them in `.env`. With a sign-in relay (`QCORE_GOOGLE_RELAY`, see [Gmail sync](gmail.md)) you need no Google app, but the relay's publisher must list your address first.
 
 ## Optional: Cloudflare Tunnel
 

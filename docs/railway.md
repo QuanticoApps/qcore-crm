@@ -2,41 +2,40 @@
 
 [Railway](https://railway.com) runs the CRM for you, keeps its disk, and gives it an `https` address. You need no server and no Docker of your own.
 
-These steps follow Railway's documentation as of December 2026. The CRM's side of them is tested by starting it the way Railway does; the steps have not yet been run on a real Railway account.
+An install with the button has worked on a real Railway account, in December 2026. The [steps by hand](#what-you-need) follow Railway's documentation of the same month and have not been run on one.
 
 ## Install with the button
 
-<!-- The template address goes here, once. When it exists: put it in place of TEMPLATE_ADDRESS, take the button line out of this comment, and delete the "not here yet" line below.
-[![Deploy on Railway](https://railway.com/button.svg)](TEMPLATE_ADDRESS)
--->
-**The button is not here yet.** It opens a Railway *template*, which the owner of this repository [makes once](#make-the-template-once). Until then, follow the [steps by hand](#what-you-need).
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/7lKB06?referralCode=UtHIu2&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
 With the button, Railway attaches the disk and makes the web address for you:
 
 1. Select the button and sign in to Railway. It shows the CRM as one service.
 2. Beside the line that says a variable value is needed, select **Configure**. Type your email as `QCORE_OWNER_EMAIL`, and leave `PORT` as it is.
 3. Select **Deploy**. This starts a real service, which Railway charges for. The first build takes a few minutes.
-4. Open the service, then its first deployment and its **Deploy Logs**. Copy the password after `Temporary password:`. It is shown once, at the first start only.
+4. Click the service's box, then the **Deployments** tab, then the newest deployment or its **View logs**. Choose the **Deploy Logs** tab and copy the password after `Temporary password:`. It is shown once, at the first start only.
 5. Open the service's address, under **Settings > Networking > Public Networking**. Sign in with your email and that password, then change the password under **Account**.
 
 If the **Gmail** tab later shows a redirect address that is not your web address, deploy once more: the CRM learns its address when it starts.
 
-**Who can use it.** This repository is private, so the button works only for someone whose GitHub account can read it and is connected to Railway with access to it. In Railway's [account settings](https://railway.com/account), **Edit Scope** in the GitHub panel gives that access. Railway's documentation says a template can hold a private repository and that the person installing needs this access. It does not say what anyone else sees; expect the install to be refused.
+**Who can use it.** Anyone with a Railway account. The button builds from the public repository, [QuanticoApps/qcore-crm](https://github.com/QuanticoApps/qcore-crm).
 
 ### Make the template once
 
-For the owner of this repository. The template stays unlisted: only people with its address find it.
+For the owner of this repository; it is already made, so this is for making it again. The template stays unlisted: only people with its address find it.
 
 1. Open [Templates](https://railway.com/workspace/templates) in Railway and select **New Template**.
-2. Select **Add New**, then **GitHub repo**, and pick this repository. If it is not in the list, give Railway access to it with **Edit Scope**, as above.
+2. Select **Add New**, then **GitHub repo**, and pick `QuanticoApps/qcore-crm`. If it is not in the list, give Railway access to it: in Railway's [account settings](https://railway.com/account), select **Edit Scope** in the GitHub panel.
 3. In the service's **Variables**, add two:
    - `QCORE_OWNER_EMAIL`: leave the value empty and mark it required, with the description *The email you will sign in with*. Do not type your own email: everyone who uses the template would get it.
    - `PORT`: the value `8080`.
-4. In the service's **Settings**, turn on public networking with **HTTP**. If it asks for a port, give `8080`.
+4. In the service's **Settings**, under **Networking > Public Networking**, select **+ HTTP Proxy**, not **TCP Proxy**. If it asks for a port, give `8080`.
 5. Right-click the service, select **Attach Volume**, and give the mount path `/data`.
-6. Select **Create Template**. On the templates page, copy the template's URL. Do not select **Publish**: that lists it in Railway's public marketplace.
+6. If Railway shows an **Apply** button after a change, select it. The template saves as you go.
+7. Select **Share** at the top right and copy the link. Do not select **Publish to Marketplace**: that lists it publicly.
+8. Put the link in this page's button and in the last line of the README. `scripts/verify.sh` fails if the two differ.
 
-These steps and the button's follow Railway's [template documentation](https://docs.railway.com/templates/create) and have not been run on a real account; a label may differ a little.
+See also Railway's [template documentation](https://docs.railway.com/templates/create). Railway changes its screens now and then, so a label may differ a little.
 
 ## What you need
 
@@ -79,7 +78,7 @@ Railway does not give a service an address by itself. You ask for one:
 
 The CRM made your account at its first start and wrote a temporary password to its logs.
 
-1. Open the service's first deployment and its **Deploy Logs**. Find the line `Temporary password:`, under `Account made for` your email. It is shown once, at the first start only.
+1. Click the service's box, open the **Deployments** tab, then the service's first deployment or its **View logs**, and choose the **Deploy Logs** tab. Find the line `Temporary password:`, under `Account made for` your email. It is shown once, at the first start only.
 2. Open the address, and sign in with your email and that password.
 3. Under **Account**, change the password straight away: the temporary one stays readable in the logs.
 
