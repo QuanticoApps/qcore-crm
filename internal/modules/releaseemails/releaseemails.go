@@ -32,7 +32,7 @@ const (
 )
 
 // Contact is where a person writes to leave the list.
-const Contact = "hi@qcorecrm.com"
+const Contact = "hi@quanticocrm.com"
 
 const (
 	// askEvery is how many sign-ins apart the pop-up shows: the 1st, 4th, 7th.
