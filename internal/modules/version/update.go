@@ -147,6 +147,9 @@ type view struct {
 	// Sure says the last look worked and is recent, so no Newer means this is the newest.
 	Sure       bool       `json:"sure"`
 	LookFailed *time.Time `json:"look_failed,omitempty"` // when the last look failed, if it did
+	Railway    bool       `json:"railway,omitempty"`     // it runs on Railway, which does the updating
+	// Latest is the newest version on GitHub when this one is not in the list there.
+	Latest *Info `json:"latest,omitempty"`
 }
 
 func current(info Info, dataDir string, now time.Time) view {
@@ -171,7 +174,7 @@ func current(info Info, dataDir string, now time.Time) view {
 
 // request is the owner pressing Update or Look now. Only a person signed in
 // with the password may: a key, and so a program or an AI assistant, may not.
-func request(info Info, dataDir string) platform.Handler {
+func request(info Info, dataDir string, onRailway bool) platform.Handler {
 	return func(r *platform.Request) (any, error) {
 		if r.Principal.Key {
 			return nil, platform.Forbidden("sign in with your password to do this; a key cannot")
@@ -184,6 +187,9 @@ func request(info Info, dataDir string) platform.Handler {
 		}
 		if in.What != AskUpdate && in.What != AskLook {
 			return nil, platform.BadRequest("ask for update or look")
+		}
+		if onRailway {
+			return nil, platform.Conflict("on Railway, update from your Railway project")
 		}
 		now := time.Now()
 		if !current(info, dataDir, now).Checker {

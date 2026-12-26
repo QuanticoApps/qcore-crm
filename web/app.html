@@ -1343,7 +1343,7 @@ async function exportAll() {
 // when the Update section below offers the newer version too.
 async function readVersion() {
   const v = await call("GET", "/v1/version");
-  $("updateready").hidden = !(v.checker && !v.asked && v.newer);
+  $("updateready").hidden = !((v.checker || v.railway) && !v.asked && v.newer);
   return v;
 }
 // checkUpdate runs as lists load, at most once a minute. It is not on a timer:
@@ -1365,6 +1365,7 @@ function updateSection(v) {
   const lastLooked = v.looked
     ? "It last managed to look " + when(v.looked) + (days > 0 ? " (" + days + (days === 1 ? " day ago)" : " days ago)") : "") + "."
     : "It has not managed to look yet.";
+  if (v.railway) return railwayUpdate(v, when, lastLooked);
   let button = null, state;
   if (!v.checker) {
     state = el("p", { id:"updatestate" }, "This CRM is not looking for newer versions, so there may be one. " + lastLooked, el("br"),
@@ -1408,6 +1409,39 @@ function updateSection(v) {
       el("small", { style: v.result.ok ? "" : "color:#b42318", textContent:"Last update, " + when(v.result.at) + ": " + v.result.message })),
     el("p", {}, el("small", { textContent:"Nothing updates by itself: each update is pressed here. An update first saves a copy of your data " +
       "on the server. If the newer version does not start, the old program is put back; your data is left as it is, and the saved copy is kept." })));
+}
+
+// railwayUpdate is the Update section on Railway. The CRM only looks there:
+// Railway does the updating, so there is no button. The words follow
+// docs.railway.com/templates/updates and /deployments/github-autodeploys.
+function railwayUpdate(v, when, lastLooked) {
+  const name = version => [el("strong", { textContent:version.title || version.id }), el("br"),
+    el("small", { textContent:(version.date ? when(version.date) + " · " : "") + version.id })];
+  const failed = v.look_failed && "Last tried " + when(v.look_failed) + ". " + lastLooked + " The CRM keeps trying by itself.";
+  const state = v.newer
+    ? el("p", { id:"updatestate", className:"fresh" }, "A newer version is out: ", ...name(v.newer),
+        failed && el("br"), failed && el("small", { textContent:"The last look failed, so there may be an even newer one. " + failed }))
+    : failed
+    ? el("p", { id:"updatestate" }, el("strong", { textContent:"Could not look for a newer version, so there may be one." }), " " + failed)
+    : v.sure
+    ? el("p", { id:"updatestate", textContent:"This is the newest version. Last looked " + when(v.looked) + "." })
+    : v.latest
+    ? el("p", { id:"updatestate" }, "This CRM is not among the latest versions on GitHub: it is older, or has changes of its own. The newest there is: ", ...name(v.latest))
+    : el("p", { id:"updatestate", textContent:"Looking for a newer version. Open Account again in a minute." });
+  return el("section", {},
+    el("div", { className:"head" }, el("h3", { textContent:"Update" })),
+    v.id
+      ? el("p", { id:"version" }, "This CRM runs: ", ...name(v))
+      : el("p", { id:"version", textContent:"Which version this CRM runs is not known" +
+          (v.latest ? "." : " yet. The CRM finds out when it looks on GitHub.") }),
+    state,
+    el("p", { id:"updatehow" }, "To update, open your project on Railway.", el("br"),
+      "If you installed with the Deploy on Railway button, Railway checks for a newer version when you open the project. It tells you there, and you choose when to take it. ",
+      "If it shows nothing, click the CRM's box, press Ctrl K (⌘K on a Mac) and try Deploy Latest Commit.", el("br"),
+      "If you connected your own copy on GitHub, Railway updates the CRM by itself when that copy changes, unless you turned that off."),
+    el("p", { id:"updatesafety" }, el("small", { textContent:"No copy of your data is saved before an update on Railway. Make one first: in the service's Backups tab on Railway, " +
+      "or with Export all data above. The CRM is away for a short while during an update. If the newer version does not start, the CRM stays away until you put the old program back: " +
+      "in the service's Deployments tab, click the three dots beside the last deployment that worked and choose Rollback. That puts back the program, not your data." })));
 }
 
 // watchUpdate waits for what was asked. A newer version running means this

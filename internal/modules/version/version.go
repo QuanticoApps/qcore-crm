@@ -10,6 +10,7 @@ import (
 
 // Info names the last change the server was built from. Every part is empty
 // when the server was not built by start.sh, which is what passes them in.
+// On Railway they are found another way: see railway.go.
 type Info struct {
 	ID    string `json:"id"`    // short id of the change
 	Date  string `json:"date"`  // when it was made, as RFC 3339
@@ -23,10 +24,17 @@ func FromEnv() Info {
 
 // Module adds the calls behind the Update section of the Account screen.
 func Module(info Info, dataDir string) platform.Module {
+	host := newRailway(info, os.Getenv)
+	if host != nil {
+		go host.keepLooking()
+	}
 	return func(app *platform.App) {
 		app.Route("GET", "/v1/version", platform.SignedIn, func(*platform.Request) (any, error) {
+			if host != nil {
+				return host.current(), nil
+			}
 			return current(info, dataDir, time.Now()), nil
 		})
-		app.Route("POST", "/v1/update", platform.SignedIn, request(info, dataDir))
+		app.Route("POST", "/v1/update", platform.SignedIn, request(info, dataDir, host != nil))
 	}
 }

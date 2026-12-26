@@ -107,7 +107,20 @@ On Railway an update is a new deploy. Railway deploys by itself each time a chan
 
 - To choose when: in the service's **Settings**, turn the automatic deploys off. Then deploy by hand from the command palette with **Deploy Latest Commit**.
 - Installed with the button: by Railway's documentation it does not deploy by itself at each change. Railway shows in the project that an update is available, and you choose when to take it.
-- The **Update** section under **Account** is for installs made with `./install.sh`. On Railway it has no button, and its line about `./update.sh` does not apply.
+- The **Update** section under **Account** shows which version runs and whether a newer one is out. On Railway it has no button: the updating is done in Railway.
+
+To update an install made with the button:
+
+1. Save a copy of your data first; nothing does it for you. Use the service's **Backups** tab, or **Export all data** under **Account**.
+2. Open the project on Railway. Railway checks for a newer version each time you open it, and shows a notice when there is one. Take the update from there.
+3. No notice, though **Account** says a newer version is out? Click the service's box, press `Ctrl K` or `⌘K`, and try **Deploy Latest Commit**.
+4. Open **Account** again. The **Update** section should name the newer version.
+
+If the newer version does not start, the CRM stays away until you put the old program back. In the **Deployments** tab, click the three dots beside the last deployment that worked and choose **Rollback**. That puts back the program, not your data.
+
+To know this, the CRM reads the public list of versions on GitHub when it starts and every six hours. It sends nothing about your install. When GitHub does not answer, the section says it could not look, and the CRM tries again after 15 minutes.
+
+These steps follow Railway's documentation on [template updates](https://docs.railway.com/templates/updates), [deploys from GitHub](https://docs.railway.com/deployments/github-autodeploys) and [rollback](https://docs.railway.com/deployments/deployment-actions), and have not been run on a real account.
 
 ## Forgot your password?
 
