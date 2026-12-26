@@ -46,7 +46,7 @@ A backup holds your data and your Gmail access. Move copies off the server and k
 
 There is no two-step sign-in. Use a long password, and keep the server updated.
 
-At the first sign-in and every third one after, the CRM asks each person for an email address for release emails; pressing **Sign up** sends that address, from your server, to a Jotform form kept by the makers of Quantico Core. To turn this off, put `QCORE_RELEASE_EMAILS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable.
+The CRM can ask each person, at the first sign-in and every third one after, for an email address for release emails. This is off, and nothing is sent, until you name a list: put its web address in `.env` as `QCORE_RELEASE_EMAILS=https://…` and run `./start.sh`; on Railway, add it as a variable. When someone presses **Sign up**, your server posts one form field, `email`, to that address. The list must answer with a 2xx status when it kept the signup, and with an error or a redirect when it did not. Remove the setting, or set it to `off`, to stop asking.
 
 ## Gmail on a hosted CRM
 

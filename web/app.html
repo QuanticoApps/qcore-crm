@@ -1299,7 +1299,7 @@ function releaseForm(v, other, done) {
   email.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (!go.disabled) go.click(); } };
   return [row("Email address", email),
     el("small", { textContent:"Only this address is sent, and only when you press Sign up. It goes to the makers of Quantico Core, " +
-      "who use it for release emails and nothing else. The list is kept with Jotform, a form service. To leave it, write to " + v.contact + "." }),
+      "who use it for release emails and nothing else. To leave the list, write to " + v.contact + "." }),
     error, el("div", { className:"row" }, other, go)];
 }
 const releaseDone = v => el("p", { id:"releasedone" }, "You are signed up as ", el("strong", { textContent:v.email }), ". To leave the list or change the address, write to " + v.contact + ".");

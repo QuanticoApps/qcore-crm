@@ -3,7 +3,6 @@ package releaseemails
 import (
 	"bytes"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,14 +15,14 @@ import (
 	"github.com/fastcrm/qcore/internal/tenant"
 )
 
-// list stands in for the real one, which tests must never post to.
+// list stands in for a real one, which tests must never post to.
 type list struct {
 	*httptest.Server
 	got    []url.Values
 	answer func(http.ResponseWriter)
 }
 
-func kept(w http.ResponseWriter) { _, _ = io.WriteString(w, `<body id="stage" class="thankyou ">`) }
+func kept(w http.ResponseWriter) { w.WriteHeader(204) }
 
 func newList(t *testing.T) *list {
 	l := &list{answer: kept}
@@ -133,9 +132,9 @@ func TestOnlyAConfirmedSignupCounts(t *testing.T) {
 	if len(l.got) != 0 {
 		t.Fatalf("a bad address was sent: %v", l.got)
 	}
-	l.answer = func(w http.ResponseWriter) { _, _ = io.WriteString(w, "<title>This form is closed</title>") }
+	l.answer = func(w http.ResponseWriter) { w.Header().Set("Location", "/elsewhere"); w.WriteHeader(302) }
 	try("ada@example.com", 502)
-	l.answer = func(w http.ResponseWriter) { w.WriteHeader(500); kept(w) }
+	l.answer = func(w http.ResponseWriter) { w.WriteHeader(500) }
 	try("ada@example.com", 502)
 	l.Close() // as with no way out to the internet
 	for range triesAnHour - 2 {
@@ -152,14 +151,17 @@ func TestKeysAndTurningItOff(t *testing.T) {
 	c.call(key, "POST", "/v1/release-emails", map[string]string{"email": "ada@example.com"}, 403)
 	c.call("", "GET", "/v1/release-emails", nil, 401)
 
-	off := newCRM(t, Address("off"))
-	ada = off.person("ada@example.com")
-	if v := off.call(ada, "POST", "/v1/release-emails/signed-in", nil, 200); v["on"] != false || v["ask"] != false {
-		t.Fatalf("turned off, yet: %v", v)
+	// Not set is off, the same as off.
+	for _, setting := range []string{"", "off"} {
+		off := newCRM(t, Address(setting))
+		ada = off.person("ada@example.com")
+		if v := off.call(ada, "POST", "/v1/release-emails/signed-in", nil, 200); v["on"] != false || v["ask"] != false {
+			t.Fatalf("set to %q, yet: %v", setting, v)
+		}
+		off.call(ada, "POST", "/v1/release-emails", map[string]string{"email": "ada@example.com"}, 403)
 	}
-	off.call(ada, "POST", "/v1/release-emails", map[string]string{"email": "ada@example.com"}, 403)
 
-	for setting, want := range map[string]string{"": listAddress, " off ": "", "false": "", "https://x.example/f": "https://x.example/f"} {
+	for setting, want := range map[string]string{"": "", " off ": "", "false": "", "https://x.example/f": "https://x.example/f"} {
 		if got := Address(setting); got != want {
 			t.Errorf("Address(%q) = %q, want %q", setting, got, want)
 		}

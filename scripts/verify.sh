@@ -23,7 +23,7 @@ print(v)' "$1"; }
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &
 PIDS+=($!)
-# Signups for release emails go to this stand-in, never to the real list.
+# Signups for release emails go to this stand-in, never to a real list.
 python3 scripts/fake_list.py "$LIST_PORT" "$WORK/list" &
 PIDS+=($!)
 B="http://localhost:$PORT"
@@ -125,7 +125,7 @@ asks() { call -X POST "$B/v1/release-emails/signed-in" | json ask; }
 [ ! -e "$WORK/list" ] || fail "something was sent before Sign up was pressed"
 [ "$(status "$B/v1/release-emails" -d '{"email":"not an address"}')" = 400 ] || fail "a bad address was taken"
 [ "$(call "$B/v1/release-emails" -d '{"email":"news@example.com"}' | json email)" = news@example.com ] || fail "sign-up not confirmed"
-[ "$(cat "$WORK/list")" = "q2_q2_email0=news%40example.com" ] || fail "the list got something other than the address: $(cat "$WORK/list")"
+[ "$(cat "$WORK/list")" = "email=news%40example.com" ] || fail "the list got something other than the address: $(cat "$WORK/list")"
 [ "$(asks) $(asks) $(asks)" = "False False False" ] || fail "asked again after signing up"
 echo "asked every third sign-in until signed up, and only the address is sent"
 

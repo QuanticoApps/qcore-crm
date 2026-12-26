@@ -1,7 +1,8 @@
 // Package releaseemails asks each signed-in person, every few sign-ins, for an
-// email address to send news of new releases to, and passes it to the list the
-// makers of Quantico Core keep. Nothing leaves the CRM until the person presses
-// Sign up, and then only the address they typed.
+// email address to send news of new releases to, and passes it to a list. No list
+// is built in: until the operator names one, nothing is asked and nothing can be
+// sent. Even then nothing leaves the CRM until the person presses Sign up, and
+// then only the address they typed.
 package releaseemails
 
 import (
@@ -9,7 +10,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -20,16 +20,8 @@ import (
 	"github.com/fastcrm/qcore/internal/platform"
 )
 
-// The list. To keep it somewhere else, change these three together: the
-// address the signup is posted to, as a web form; the form field that carries
-// the email; and what the answer's page holds only when the signup was kept.
-// Today it is a Jotform form, which emails each signup to Contact. Its own page
-// is https://form.jotform.com/263595236037058.
-const (
-	listAddress = "https://submit.jotform.com/submit/263595236037058"
-	listField   = "q2_q2_email0"
-	listKept    = `class="thankyou`
-)
+// listField is the form field that carries the email to the list.
+const listField = "email"
 
 // Contact is where a person writes to leave the list.
 const Contact = "hi@quanticocrm.com"
@@ -47,15 +39,11 @@ const schema = `CREATE TABLE IF NOT EXISTS m_releaseemails_people (
 	user_id TEXT PRIMARY KEY, signins INTEGER NOT NULL DEFAULT 0,
 	email TEXT NOT NULL DEFAULT '', signed_up_at INTEGER NOT NULL DEFAULT 0)`
 
-// Address turns the operator's setting into where signups go: the built-in
-// list when it is empty, another list when it is a web address, and "", which
-// is off, for anything else, so that "off", "no" and "false" all work.
+// Address turns the operator's setting into where signups go: the list when it
+// is a web address, and "", which is off, for anything else, empty included.
 func Address(setting string) string {
 	setting = strings.TrimSpace(setting)
-	switch {
-	case setting == "":
-		return listAddress
-	case strings.HasPrefix(setting, "https://"), strings.HasPrefix(setting, "http://"):
+	if strings.HasPrefix(setting, "https://") || strings.HasPrefix(setting, "http://") {
 		return setting
 	}
 	return ""
@@ -72,8 +60,10 @@ type service struct {
 // comes from Address; with "" nothing is asked and nothing can be sent.
 func Module(address string) platform.Module {
 	return func(app *platform.App) {
-		s := &service{app: app, address: address,
-			client: &http.Client{Timeout: 15 * time.Second}, limiter: platform.NewLimiter(time.Hour)}
+		s := &service{app: app, address: address, limiter: platform.NewLimiter(time.Hour),
+			client: &http.Client{Timeout: 15 * time.Second,
+				// Being sent on to another page is not an answer that the signup was kept.
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 		app.GlobalTables(schema)
 		app.Route("GET", "/v1/release-emails", platform.SignedIn, s.person(s.show))
 		app.Route("POST", "/v1/release-emails", platform.SignedIn, s.person(s.signUp))
@@ -93,7 +83,7 @@ func (s *service) person(handler platform.Handler) platform.Handler {
 
 // view is what the screens read.
 type view struct {
-	On      bool   `json:"on"`      // the operator has not turned this off
+	On      bool   `json:"on"`      // the operator has named a list
 	Ask     bool   `json:"ask"`     // show the pop-up now
 	Email   string `json:"email"`   // the address signed up, or ""
 	Suggest string `json:"suggest"` // the address the person signs in with
@@ -173,8 +163,8 @@ func (s *service) signUp(r *platform.Request) (any, error) {
 	return s.view(r, email), err
 }
 
-// send posts the address, and nothing else, to the list. Only a page that says
-// the signup was kept counts: a form that is closed or full also answers.
+// send posts the address, and nothing else, to the list, as a web form would.
+// The list answers with a 2xx status only when it kept the signup.
 func (s *service) send(ctx context.Context, email string) error {
 	body := url.Values{listField: {email}}.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, s.address, strings.NewReader(body))
@@ -187,12 +177,8 @@ func (s *service) send(ctx context.Context, email string) error {
 		return err
 	}
 	defer response.Body.Close()
-	page, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	if response.StatusCode != http.StatusOK || !strings.Contains(string(page), listKept) {
-		return fmt.Errorf("it answered %s without saying the signup was kept", response.Status)
+	if response.StatusCode < 200 || response.StatusCode > 299 {
+		return fmt.Errorf("it answered %s", response.Status)
 	}
 	return nil
 }

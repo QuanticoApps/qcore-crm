@@ -1,5 +1,5 @@
 """Stands in for the release-email list. Every POST is written, as it came, as
-one line of the file named second; the answer is the real list's thank-you mark."""
+one line of the file named second, and answered 200: the signup was kept."""
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -11,7 +11,6 @@ class Handler(BaseHTTPRequestHandler):
             record.write(body + "\n")
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(b'<body id="stage" class="thankyou ">')
 
     def log_message(self, *args):
         pass
