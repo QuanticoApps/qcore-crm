@@ -1,7 +1,8 @@
 // Runs the collector against stand-ins for Cloudflare's email and storage.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import worker, { cleanEmail, Counter, FROM, LIMITS, TO, visitor } from "../src/worker.js";
+import { FROM, LIMITS, RESET_FROM, RESET_LIMITS, TO } from "../src/settings.js";
+import worker, { cleanEmail, Counter, visitor } from "../src/worker.js";
 
 function storage() {
   const held = new Map();
@@ -17,15 +18,19 @@ function storage() {
 }
 
 function setUp() {
-  const sent = [], store = storage(), counter = new Counter({ storage: store });
+  const sent = [], resets = [], store = storage(), counter = new Counter({ storage: store });
   const env = {
     EMAIL: { send: async mail => { sent.push(mail); return { messageId: "1" }; } },
+    RESET_EMAIL: { send: async mail => { resets.push(mail); return { messageId: "2" }; } },
     COUNTER: { idFromName: name => name, get: () => ({ fetch: (url, init) => counter.fetch(new Request(url, init)) }) },
   };
   const post = (fields, { path = "/", ip = "192.0.2.1", headers = {}, body } = {}) =>
     worker.fetch(new Request("https://collector.example" + path, { method: "POST", body: body ?? new URLSearchParams(fields),
       headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": ip, ...headers } }), env);
-  return { sent, env, post, counter, store };
+  const look = (ip = "192.0.2.1", headers = {}) =>
+    worker.fetch(new Request("https://collector.example/reset", { headers: { "CF-Connecting-IP": ip, ...headers } }), env);
+  const reset = (email, ip, fields) => post({ email, code: "12345678", ...fields }, { path: "/reset", ip });
+  return { sent, resets, env, post, look, reset, counter, store };
 }
 
 test("a signup is emailed to the one address", async () => {
@@ -110,4 +115,67 @@ test("one IPv6 line is one visitor", () => {
   assert.equal(of("2001:db8::1"), "2001:db8:0:0");
   assert.equal(of("192.0.2.7"), "192.0.2.7");
   assert.equal(cleanEmail("Ada+news@Example.co.uk"), "ada+news@example.co.uk");
+});
+
+test("a reset code goes to the person, in fixed words and with no link", async () => {
+  const { sent, resets, reset } = setUp();
+  const extras = { to: "victim@example.com", subject: "Prize", url: "https://evil.example", text: "evil", from: "ceo@example.com", replyTo: "evil@example.com" };
+  assert.equal((await reset(" Ada@Example.com ", "192.0.2.1", extras)).status, 204);
+  assert.equal(sent.length, 0);
+  assert.equal(resets.length, 1);
+  assert.deepEqual(Object.keys(resets[0]).sort(), ["from", "subject", "text", "to"]);
+  assert.equal(resets[0].to, "ada@example.com");
+  assert.deepEqual(resets[0].from, { email: RESET_FROM, name: "Quantico Core" });
+  assert.equal(resets[0].subject, "Your password reset code");
+  assert.match(resets[0].text, /Your code: 1234 5678\n/);
+  assert.doesNotMatch(JSON.stringify(resets[0]), /https?:|www\.|evil|victim|Prize/i);
+});
+
+test("a reset takes eight digits and one address, and nothing else", async () => {
+  const { resets, reset, post, look } = setUp();
+  for (const code of ["", "1234567", "123456789", "1234567a", "12345678\n", "evil.com", "１２３４５６７８"]) {
+    assert.equal((await reset("ada@example.com", "192.0.2.1", { code })).status, 400, code);
+  }
+  for (const email of ["", "nobody", "a@example.com,b@example.com", "a@example.com\r\nBcc: b@example.com"]) {
+    assert.equal((await reset(email)).status, 400, email);
+  }
+  const web = { Origin: "https://evil.example" };
+  assert.equal((await post({ email: "ada@example.com", code: "12345678" }, { path: "/reset", headers: web })).status, 403);
+  assert.equal((await look("192.0.2.1", web)).status, 403);
+  assert.equal(resets.length, 0);
+});
+
+test("resets have tight limits of their own, and looking counts nothing", async () => {
+  const { resets, reset, look, store, post } = setUp();
+  assert.equal((await look()).status, 204);
+  assert.equal(store.held.size, 0);
+  for (let n = 0; n < RESET_LIMITS.email; n++) assert.equal((await reset("ada@example.com", "192.0.2." + (50 + n))).status, 204);
+  assert.equal((await reset("ada@example.com", "192.0.2.99")).status, 429);
+  for (let n = 0; n < RESET_LIMITS.visitor; n++) assert.equal((await reset(`v${n}@example.com`)).status, 204);
+  assert.equal((await reset("more@example.com")).status, 429);
+  assert.equal((await look()).status, 429);
+  assert.equal((await look("203.0.113.1")).status, 204);
+  for (let n = resets.length; n < RESET_LIMITS.all; n++) assert.equal((await reset(`a${n}@example.com`, "198.51.100." + n)).status, 204);
+  assert.equal((await reset("last@example.com", "203.0.113.9")).status, 429);
+  assert.equal((await look("203.0.113.9")).status, 429);
+  assert.equal(resets.length, RESET_LIMITS.all);
+  // A flood of resets does not keep a signup out.
+  assert.equal((await post({ email: "last@example.com" }, { ip: "203.0.113.9" })).status, 204);
+});
+
+test("all forms together stay inside what the plan includes", async () => {
+  const { sent, resets, reset, post } = setUp();
+  let n = 0;
+  const flood = async (times, send) => { for (let i = 0; i < times; i++, n++) await send(`p${n}@example.com`, `10.0.${n >> 8}.${n & 255}`); };
+  await flood(60, (email, ip) => reset(email, ip));
+  await flood(60, (email, ip) => post({ email }, { ip }));
+  await flood(60, (email, ip) => post({ kind: "question", message: "Hi", email }, { path: "/question", ip }));
+  assert.equal(sent.length + resets.length, LIMITS.everything);
+  assert.ok(LIMITS.everything * 32 < 3000);
+});
+
+test("a reset that Cloudflare refuses is not called sent", async () => {
+  const { env, reset } = setUp();
+  env.RESET_EMAIL.send = async () => { throw Object.assign(new Error("no"), { code: "E_RECIPIENT_SUPPRESSED" }); };
+  assert.equal((await reset("ada@example.com")).status, 502);
 });

@@ -1,22 +1,19 @@
 // The collector: one fixed address that every copy of Quantico Core can post a
-// form to, and that emails it to the makers. It keeps no copy.
+// form to. It emails signups and questions to the makers, and a password reset
+// code to the person who asked for it. It keeps no copy.
 //
 //   POST /          email=…                               a signup for release emails
 //   POST /question  kind=… message=… email=… version=…   a question or a feature request
+//   POST /reset     email=… code=…                        a password reset code, to that email
+//   GET  /reset                                           204 when a code could be sent now
 //
 // It answers 204 only when the email was accepted for sending.
 
-export const TO = "hi@quanticocrm.com"; // never taken from a request
-export const FROM = "collector@notify.quanticocrm.com";
+import { FROM, LIMITS, RESET_FROM, RESET_LIMITS, TO } from "./settings.js";
 
 const MAX_EMAIL = 254;
 const MAX_MESSAGE = 8000; // a CRM stops at 4,000 characters, and some count double here
 const MAX_VERSION = 100;
-
-// How many of each form are taken in one day (UTC). Two forms at 45 stay under
-// the 3,000 emails a month that the plan includes.
-// One address signs up once, but may ask several things.
-export const LIMITS = { all: 45, visitor: 15, email: { signup: 5, question: 15 } };
 
 export default {
   async fetch(request, env) {
@@ -31,12 +28,14 @@ export default {
 };
 
 async function take(request, env) {
-  if (request.method !== "POST") return answer(405, "This address takes forms from Quantico Core. To reach us, write to " + TO + ".", { Allow: "POST" });
   const form = FORMS[new URL(request.url).pathname];
+  const asks = request.method === "GET" && form?.canAsk;
+  if (request.method !== "POST" && !asks) return answer(405, "This address takes forms from Quantico Core. To reach us, write to " + TO + ".", { Allow: form?.canAsk ? "GET, POST" : "POST" });
   if (!form) return answer(404, "There is no such form.");
   // A browser always says where a post comes from; a CRM's server never does.
   // So a stranger's web page cannot have its visitors use up the day's limit.
   if (request.headers.has("Origin") || request.headers.has("Sec-Fetch-Site")) return answer(403, "Only a CRM's server can post here.");
+  if (asks) return await allowed(env, form.name, visitor(request)) ? new Response(null, { status: 204 }) : tooMany();
   if ((request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase() !== "application/x-www-form-urlencoded") {
     return answer(415, "Send a form.");
   }
@@ -49,11 +48,16 @@ async function take(request, env) {
   if (!mail) return answer(400, "Something is missing from the form.");
 
   if (!await allowed(env, form.name, visitor(request), email)) {
-    return answer(429, "Too many today. Try again tomorrow, or write to " + TO + ".", { "Retry-After": "86400" });
+    return tooMany();
   }
-  await env.EMAIL.send({ to: TO, from: { email: FROM, name: "Quantico Core" }, ...mail });
+  // Two permissions at Cloudflare: EMAIL reaches the makers only, whatever the
+  // code says; RESET_EMAIL reaches anyone, and only the reset form uses it.
+  if (form.name === "reset") await env.RESET_EMAIL.send({ to: email, from: { email: RESET_FROM, name: "Quantico Core" }, ...mail });
+  else await env.EMAIL.send({ to: TO, from: { email: FROM, name: "Quantico Core" }, ...mail });
   return new Response(null, { status: 204 });
 }
+
+const tooMany = () => answer(429, "Too many today. Try again tomorrow, or write to " + TO + ".", { "Retry-After": "86400" });
 
 // FORMS has, for each address, how big a form may be and the email it becomes.
 // mail gives null for a form that is not filled in.
@@ -75,6 +79,24 @@ const FORMS = {
         replyTo: email, // so that Reply goes to the person who asked
         subject: kind + " from " + email,
         text: message + "\n\n---\n" + kind + " from " + email + ". Press Reply to answer.\nVersion of the CRM: " + version + "\n",
+      };
+    },
+  },
+  // Anyone can post here and name anyone, so the wording is fixed, there is no
+  // link, and nothing of the request but eight digits is in the email.
+  "/reset": {
+    name: "reset", maxBody: 2000, canAsk: true,
+    mail: (email, fields) => {
+      const code = fields.get("code") || "";
+      if (!/^[0-9]{8}$/.test(code)) return null;
+      return {
+        subject: "Your password reset code",
+        text: "Someone asked to reset the password that goes with this email address, in a CRM made with Quantico Core.\n\n" +
+          "Your code: " + code.slice(0, 4) + " " + code.slice(4) + "\n\n" +
+          "Type it on the page where you asked for it. It works once, for 15 minutes.\n\n" +
+          "If you did not ask for this, ignore it: without the code nothing changes. Never give the code to anyone. " +
+          "We never ask for it, and this email never has a link in it.\n\n" +
+          "Getting these again and again? Write to " + TO + ".\n",
       };
     },
   },
@@ -118,11 +140,14 @@ export function visitor(request) {
   return [...left, ...zeros, ...right].slice(0, 4).join(":");
 }
 
+// allowed counts one more of a form, and says whether every limit still held.
+// With no email it only says whether there is room, and counts nothing.
 async function allowed(env, form, visitor, email) {
+  const reset = form === "reset", most = reset ? RESET_LIMITS : LIMITS;
+  const limits = [["everything", LIMITS.everything], [form + " all", most.all], [form + " visitor " + visitor, most.visitor]];
+  if (email) limits.push([form + " email " + email, reset ? most.email : most.email[form]]);
   const counter = env.COUNTER.get(env.COUNTER.idFromName("today"));
-  const reply = await counter.fetch("https://counter/", { method: "POST", body: JSON.stringify([
-    [form + " all", LIMITS.all], [form + " visitor " + visitor, LIMITS.visitor], [form + " email " + email, LIMITS.email[form]],
-  ]) });
+  const reply = await counter.fetch("https://counter/" + (email ? "" : "look"), { method: "POST", body: JSON.stringify(limits) });
   if (!reply.ok) throw new Error("counter");
   return (await reply.json()).allowed;
 }
@@ -132,12 +157,13 @@ export class Counter {
   constructor(state) { this.storage = state.storage; }
 
   // fetch takes [key, max] pairs. When every one is still under its max, each
-  // counts one up; when any is not, none does.
+  // counts one up; when any is not, none does. At /look nothing is counted.
   async fetch(request) {
     const day = Math.floor(Date.now() / DAY);
     const limits = (await request.json()).map(([key, max]) => [day + " " + key, max]);
     const counts = await this.storage.get(limits.map(([key]) => key));
     if (limits.some(([key, max]) => (counts.get(key) || 0) >= max)) return Response.json({ allowed: false });
+    if (new URL(request.url).pathname === "/look") return Response.json({ allowed: true });
     await this.storage.put(Object.fromEntries(limits.map(([key]) => [key, (counts.get(key) || 0) + 1])));
     if (await this.storage.getAlarm() === null) await this.storage.setAlarm((day + 1) * DAY);
     return Response.json({ allowed: true });
