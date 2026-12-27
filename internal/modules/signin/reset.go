@@ -13,7 +13,7 @@ import (
 )
 
 // Reset gives an account a new temporary password and signs it out everywhere.
-// It is for whoever runs the server: there is no mail server to send a link.
+// It is for whoever runs the server, and needs no email: see forgot.go for that.
 // It also returns how many keys the account has, which keep working.
 func Reset(ctx context.Context, dataDir, email string) (password string, keys int, err error) {
 	store, err := openData(dataDir)
@@ -38,8 +38,7 @@ func Reset(ctx context.Context, dataDir, email string) (password string, keys in
 		if err := setPassword(ctx, tx, u.ID, hash); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM m_signin_lockouts WHERE email = ?1
-			OR substr(email, 1, length(?1) + 1) = ?1 || '|'`, email); err != nil {
+		if err := unlock(ctx, tx, email); err != nil {
 			return err
 		}
 		// The table is missing only on data written before keys existed.
@@ -87,12 +86,27 @@ func Keygen(ctx context.Context, dataDir, email, name string) (key, organisation
 	return key, organisation, err
 }
 
-// setPassword stores a new hash and ends every sign-in made with the old one.
+// unlock forgets the wrong passwords counted for an address, from anywhere.
+func unlock(ctx context.Context, tx *sql.Tx, email string) error {
+	_, err := tx.ExecContext(ctx, `DELETE FROM m_signin_lockouts WHERE email = ?1
+		OR substr(email, 1, length(?1) + 1) = ?1 || '|'`, email)
+	return err
+}
+
+// setPassword stores a new hash, ends every sign-in made with the old one, and
+// cancels every reset code still open.
 func setPassword(ctx context.Context, tx *sql.Tx, userID, hash string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE m_signin_users SET password_hash = ? WHERE id = ?`, hash, userID); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `DELETE FROM m_signin_sessions WHERE user_id = ?`, userID)
+	if _, err := tx.ExecContext(ctx, `DELETE FROM m_signin_sessions WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	// The table is missing only on data written before reset codes existed.
+	if _, err := tx.ExecContext(ctx, resetSchema); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `DELETE FROM m_signin_resets WHERE user_id = ?`, userID)
 	return err
 }
 

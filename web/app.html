@@ -22,8 +22,8 @@
   input, select { padding:5px 8px; border:1px solid var(--line); border-radius:4px; background:#fff; }
   [hidden] { display:none !important; }
 
-  #auth { max-width:320px; margin:12vh auto; display:flex; flex-direction:column; gap:10px; }
-  #auth h1 { margin:0 0 6px; font-size:20px; }
+  #auth, #reset { max-width:320px; margin:12vh auto; display:flex; flex-direction:column; gap:10px; }
+  #auth h1, #reset h1 { margin:0 0 6px; font-size:20px; }
 
   #app { display:flex; flex-direction:column; height:100vh; }
   #toolbar { display:flex; gap:8px; align-items:center; padding:8px 10px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
@@ -84,7 +84,7 @@
   #panel small { color:var(--dim); }
   dialog { border:1px solid var(--line); border-radius:8px; padding:18px; min-width:340px; max-width:440px; }
   dialog form { display:flex; flex-direction:column; gap:10px; }
-  dialog label, #auth label { display:flex; flex-direction:column; gap:3px; }
+  dialog label, #auth label, #reset label, #resetnew { display:flex; flex-direction:column; gap:3px; }
   dialog .row { display:flex; justify-content:flex-end; gap:8px; }
   #panel .stack, #panel .stack label { display:flex; flex-direction:column; gap:8px; }
   dialog label > span > * { width:100%; }
@@ -135,8 +135,24 @@
   <button type="button" class="link" id="authswap">Create an account</button>
   <div id="autherror" style="color:#b42318"></div>
   <button type="button" class="link" id="forgot">Forgot password?</button>
-  <div id="forgothelp" hidden>On the computer that runs this CRM, in its folder, run
-    <code>./reset-password.sh you@example.com</code>. It prints a temporary password.</div>
+</form>
+<!-- Forgot password: ask for a code, then type it here with a new password. -->
+<form id="reset" hidden>
+  <h1>Reset your password</h1>
+  <label id="resetask">Email <input name="email" type="email" autocomplete="username" required></label>
+  <div id="resetsent"></div>
+  <div id="resetnew" style="gap:10px">
+    <label>Code from the email <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" required></label>
+    <label>New password <input name="new_password" type="password" autocomplete="new-password" required></label>
+    <div style="color:var(--dim)">This signs you out everywhere else. Keys keep working.</div>
+  </div>
+  <button class="primary" id="resetgo"></button>
+  <div id="reseterror" role="alert" style="color:#b42318"></div>
+  <div id="resetmakers" style="color:var(--dim)">The makers of Quantico Core email the code, so they are sent this address and the code when it has an account here.</div>
+  <div id="resetself"><strong id="resetselfwhen"></strong> On the computer that runs this CRM, in its folder, run
+    <code>./reset-password.sh you@example.com</code>. It prints a temporary password.
+    <a href="https://github.com/QuanticoApps/qcore-crm/blob/main/docs/install.md#forgot-your-password" target="_blank" rel="noopener">More about this, and Railway</a></div>
+  <button type="button" class="link" id="resetback">Back to sign in</button>
 </form>
 
 <div id="app" hidden>
@@ -325,12 +341,12 @@ function showAuth() {
   $("app").hidden = true;
   $("panel").hidden = true;
   $("auth").hidden = false;
+  $("reset").hidden = true;
   $("authtitle").textContent = signingUp ? "Create your account" : "Sign in";
   $("authgo").textContent = signingUp ? "Create account" : "Sign in";
   $("authswap").textContent = signingUp ? "I already have an account" : "Create an account";
   document.querySelector(".signup").hidden = !signingUp;
   $("forgot").hidden = signingUp;
-  $("forgothelp").hidden = true;
   $("waiting").hidden = true;
   $("authwhy").textContent = store.get("why") || "";
 }
@@ -349,7 +365,60 @@ $("auth").onsubmit = async event => {
     offerReleases();
   } catch (error) { $("autherror").textContent = error.message; }
 };
-$("forgot").onclick = () => $("forgothelp").hidden = !$("forgothelp").hidden;
+
+// Forgot password. resetting is null while the sign-in form shows, { on, makers } once the server has said
+// whether it can email a code, and also holds the request the code goes with once one was asked for.
+let resetting = null;
+function showReset(state) {
+  resetting = state;
+  const asked = !!state.request;
+  $("auth").hidden = true;
+  $("reset").hidden = false;
+  $("reseterror").textContent = "";
+  $("resetask").hidden = !state.on || asked;
+  $("resetnew").hidden = !asked;
+  // A field that is not shown must not hold the form back.
+  for (const part of ["resetask", "resetnew"])
+    for (const input of $(part).querySelectorAll("input")) input.disabled = $(part).hidden;
+  $("resetsent").textContent = asked ? "If " + state.email + " has an account here, a code is on its way. " +
+    "It works for 15 minutes, on this page only." : "";
+  $("resetgo").hidden = !state.on;
+  $("resetgo").textContent = asked ? "Set the new password" : "Email me a code";
+  $("resetmakers").hidden = !state.makers || asked;
+  $("resetselfwhen").textContent = !state.on ? "" : asked ? "No email after a few minutes? Look in spam, or reset it yourself." : "No access to that email?";
+}
+$("forgot").onclick = async () => {
+  $("autherror").textContent = "";
+  try {
+    const can = await call("GET", "/v1/auth/forgot");
+    $("reset").reset();
+    $("reset").elements.email.value = $("auth").elements.email.value;
+    showReset(can);
+  } catch (error) { $("autherror").textContent = error.message; }
+};
+$("resetback").onclick = () => { resetting = null; showAuth(); };
+$("reset").onsubmit = async event => {
+  event.preventDefault();
+  if (!resetting?.on) return;
+  const form = Object.fromEntries(new FormData($("reset")));
+  $("reseterror").textContent = "";
+  $("resetgo").disabled = true;
+  try {
+    if (!resetting.request) {
+      showReset({ ...resetting, ...await call("POST", "/v1/auth/forgot", form), email:form.email.trim() });
+      $("reset").elements.code.focus();
+      return;
+    }
+    keep(await call("POST", "/v1/auth/reset", { ...form, request:resetting.request }));
+    resetting = null;
+    localStorage.removeItem("crm.why");
+    $("reset").reset();
+    $("auth").reset();
+    await start();
+    say("Password changed");
+  } catch (error) { $("reseterror").textContent = error.message; }
+  finally { $("resetgo").disabled = false; }
+};
 $("signout").onclick = async () => {
   try { await call("POST", "/v1/auth/logout", {}); } catch { /* signed out here either way */ }
   localStorage.removeItem("crm.access");
@@ -363,6 +432,7 @@ async function start() {
   state.tenant = me.org_id;
   await api("POST", "/setup/crm");
   $("auth").hidden = true;
+  $("reset").hidden = true;
   $("app").hidden = false;
   await loadObjects();
   await openTab([store.get("tab"), "c_" + store.get("tab")].find(name => state.objects.some(o => o.name === name)) || "accounts");

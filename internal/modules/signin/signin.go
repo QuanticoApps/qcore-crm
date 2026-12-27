@@ -57,12 +57,13 @@ var authLimit = 20
 type service struct {
 	app     *platform.App
 	limiter *platform.Limiter
+	codes   *platform.Limiter // reset codes asked for, by address typed
 }
 
 // Register adds the module to the app.
 func Register(app *platform.App) {
-	s := &service{app: app, limiter: platform.NewLimiter(time.Minute)}
-	app.GlobalTables(append(schema, keySchema, idleSchema)...)
+	s := &service{app: app, limiter: platform.NewLimiter(time.Minute), codes: platform.NewLimiter(time.Hour)}
+	app.GlobalTables(append(schema, keySchema, idleSchema, resetSchema)...)
 	app.Authenticate(s.authenticate)
 
 	route := func(method, path string, access platform.Access, handler platform.Handler) {
@@ -78,6 +79,9 @@ func Register(app *platform.App) {
 	route("POST", "register", platform.Public, s.register)
 	route("POST", "login", platform.Public, s.login)
 	route("POST", "refresh", platform.Public, s.refresh)
+	route("GET", "forgot", platform.Public, s.canEmail)
+	route("POST", "forgot", platform.Public, s.forgot)
+	route("POST", "reset", platform.Public, s.useCode)
 	route("POST", "logout", platform.SignedIn, s.logout)
 	route("GET", "me", platform.SignedIn, s.me)
 	route("POST", "password", platform.SignedIn, bySession(s.changePassword))

@@ -24,14 +24,14 @@ print(v)' "$1"; }
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &
 PIDS+=($!)
-# Signups for release emails and questions go to this stand-in, never to the makers.
+# Signups, questions and reset codes go to this stand-in, never to the makers.
 python3 scripts/fake_list.py "$LIST_PORT" "$WORK/list" &
 PIDS+=($!)
 B="http://localhost:$PORT"
 serve() {
   QCORE_VERSION_ID=abc1234 QCORE_VERSION_DATE=2026-01-02T03:04:05Z QCORE_VERSION_TITLE="A change's title" \
     QCORE_GOOGLE_ENDPOINT="http://127.0.0.1:$FAKE_PORT" QCORE_RELEASE_EMAILS="http://127.0.0.1:$LIST_PORT" \
-    QCORE_QUESTIONS="http://127.0.0.1:$LIST_PORT/question" \
+    QCORE_QUESTIONS="http://127.0.0.1:$LIST_PORT/question" QCORE_RESET_EMAILS="http://127.0.0.1:$LIST_PORT/reset" \
     "$WORK/server" -datadir "$WORK/data" -addr ":$PORT" -public-url "$B" -open-signup >>"$WORK/server.log" 2>&1 &
   SERVER=$!
   PIDS+=("$SERVER")
@@ -160,15 +160,18 @@ starts() {
     -d '{"email":"sam@ourco.com","password":"correct-horse-battery-9","org_name":"Other"}' | json access_token)"
   RELEASES=$(curl -sf -H "$OTHER_AUTH" "http://localhost:$OTHER_PORT/v1/release-emails" | json on)
   QUESTIONS=$(curl -sf -H "$OTHER_AUTH" "http://localhost:$OTHER_PORT/v1/questions" | json on)
+  RESETS=$(curl -sf "http://localhost:$OTHER_PORT/v1/auth/forgot" | json on)
   kill "$OTHER"; wait "$OTHER" 2>/dev/null || true
 }
-starts env -u QCORE_RELEASE_EMAILS -u QCORE_QUESTIONS
+starts env -u QCORE_RELEASE_EMAILS -u QCORE_QUESTIONS -u QCORE_RESET_EMAILS
 [ "$RELEASES" = True ] || fail "release emails are off with no setting"
 [ "$QUESTIONS" = True ] || fail "questions are off with no setting"
+[ "$RESETS" = True ] || fail "reset emails are off with no setting"
 for setting in off ""; do
-  starts env QCORE_RELEASE_EMAILS="$setting" QCORE_QUESTIONS="$setting"
+  starts env QCORE_RELEASE_EMAILS="$setting" QCORE_QUESTIONS="$setting" QCORE_RESET_EMAILS="$setting"
   [ "$RELEASES" = False ] || fail "release emails are on with the setting at '$setting'"
   [ "$QUESTIONS" = False ] || fail "questions are on with the setting at '$setting'"
+  [ "$RESETS" = False ] || fail "reset emails are on with the setting at '$setting'"
 done
 echo "on unless the setting is off or empty"
 
@@ -200,6 +203,23 @@ TEMP=$(sed -n 's/^Temporary password: //p' "$WORK/reset")
 SESSION=$(curl -sf "$B/v1/auth/login" -d "{\"email\":\"sam@ourco.com\",\"password\":\"$TEMP\"}")
 AUTH="Authorization: Bearer $(echo "$SESSION" | json access_token)"
 echo "reset signs in with the temporary password"
+forgot() { curl -sf "$B/v1/auth/forgot" -d "{\"email\":\"$1\"}" | json request; }
+SENT=$(wc -l <"$WORK/list")
+forgot nobody@example.com >/dev/null || fail "an address with no account is answered differently"
+REQUEST=$(forgot Sam@OurCo.com)
+for _ in $(seq 1 50); do [ "$(wc -l <"$WORK/list")" -gt "$SENT" ] && break; sleep 0.1; done
+[ "$(wc -l <"$WORK/list")" = $((SENT + 1)) ] || fail "not one code sent for two addresses, one with an account"
+CODE=$(tail -n 1 "$WORK/list" | sed -nE 's/^code=([0-9]{8})&email=sam%40ourco\.com$/\1/p')
+[ -n "$CODE" ] || fail "something other than the address and a code was sent: $(tail -n 1 "$WORK/list")"
+use() { curl -s -o "$WORK/body" -w '%{http_code}' "$B/v1/auth/reset" -d "{\"request\":\"$1\",\"code\":\"$2\",\"new_password\":\"correct-horse-battery-10\"}"; }
+[ "$(use "$(forgot nobody@example.com)" "$CODE")" = 400 ] || fail "a code worked away from the page that asked for it"
+[ "$(use "$REQUEST" "$CODE")" = 200 ] || fail "the code was refused: $(cat "$WORK/body")"
+SESSION=$(cat "$WORK/body")
+[ "$(status "$ORG/data/accounts/records")" = 401 ] || fail "old sign-in survived the emailed code"
+AUTH="Authorization: Bearer $(echo "$SESSION" | json access_token)"
+[ "$(status "$ORG/data/accounts/records")" = 200 ] || fail "the code did not sign in"
+[ "$(use "$REQUEST" "$CODE")" = 400 ] || fail "a code worked twice"
+echo "an emailed code sets a new password, once"
 
 echo "== held-back routes are gone =="
 for path in /mcp /v1/tenants; do

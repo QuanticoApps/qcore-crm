@@ -63,14 +63,17 @@ Add objects, fields and rules on the screens. To go further, [change the code](d
 ## What it does not do
 
 - No teammates: one account per copy.
-- No password reset by email. [Reset it yourself](docs/install.md#forgot-your-password).
 - No import and no webhooks.
 
 ## Usage reports
 
 There are none. The CRM never reports on you or your data.
 
-Two forms reach us, each only when you fill it in and send it: your email address for release emails, which the CRM asks for now and then, and a question under **Account**, which goes with your reply email and the version of the CRM. You can turn off [the first](docs/host.md#release-emails) and [the second](docs/host.md#questions-to-the-makers).
+Three forms reach us, each only when you fill it in and send it. You can turn off each one:
+
+- [Release emails](docs/host.md#release-emails): your email address. The CRM asks for it now and then.
+- [A question](docs/host.md#questions-to-the-makers) under **Account**: what you write, your reply email and the version of the CRM.
+- [Forgot password?](docs/host.md#password-reset-emails) on the sign-in page: your email address and a code, which our sender emails to you.
 
 ## Help
 
