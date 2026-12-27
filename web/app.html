@@ -122,6 +122,15 @@
   #panel .copyrow { display:flex; align-items:center; gap:8px; margin:8px 0; }
   #panel .copyrow code { flex:1; min-width:0; padding:6px 8px; word-break:break-all; }
   #panel .fresh { background:#fffbe6; border:1px solid #ead9a0; border-radius:6px; padding:2px 10px; margin:8px 0; }
+  #panel a.button { display:inline-block; margin:2px 0 6px; padding:5px 12px; border:1px solid var(--accent); border-radius:4px; color:var(--accent); text-decoration:none; }
+  /* The one-time step that turns on updates from here, on Railway. */
+  #panel .setup { border:1px solid var(--line); border-radius:6px; padding:10px 12px; margin:10px 0; }
+  #panel .setup ol { margin:8px 0 0; padding-left:20px; }
+  #panel .setup li { margin:8px 0; }
+  #panel .setup .paste { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+  #panel .setup .paste input { flex:1 1 110px; min-width:0; }
+  #panel .wrong { color:#b42318; }
+  #panel .wrong:empty { display:none; }
   #gmail { padding:18px; max-width:620px; }
   #gmail section { border:1px solid var(--line); border-radius:6px; padding:12px; margin:12px 0; }
   #gmail label { display:block; margin:6px 0; }
@@ -1569,54 +1578,128 @@ function updateSection(v) {
 }
 
 // railwayUpdate is the Update section on Railway, where an update is a new
-// deploy. With a Railway token the CRM asks for one itself; without, the section
-// tells how to add the token, and how to update by hand. The words follow
-// docs.railway.com/templates/updates, /deployments/github-autodeploys and /integrations/api.
+// deploy. It says how things stand, then shows the one thing to do: press
+// Update, or paste the key that makes the button work. The rest is under More.
+// The words follow docs.railway.com/templates/updates, /deployments/github-autodeploys and /integrations/api.
 function railwayUpdate(v, when, lastLooked, check, send) {
-  const name = version => [el("strong", { textContent:version.title || version.id }), el("br"),
-    el("small", { textContent:(version.number ? "Version " + version.number + " · " : "") + (version.date ? when(version.date) + " · " : "") + version.id })];
+  const key = v.railway_key, updating = v.asked === "update";
+  const facts = version => [version.number && "Version " + version.number, version.date && when(version.date), version.id].filter(Boolean).join(" · ");
+  const name = version => [el("strong", { textContent:version.title || version.id }), el("br"), el("small", { textContent:facts(version) })];
   const failed = v.look_failed && "Last tried " + when(v.look_failed) + ". " + lastLooked + " The CRM keeps trying by itself.";
-  const updating = v.asked === "update";
+  let update = null;
+  if (v.newer && v.can_update && !updating) {
+    update = el("button", { type:"button", className:"primary", id:"updatenow", textContent:"Update" });
+    update.onclick = guard(async () => {
+      update.disabled = true;
+      update.textContent = "Starting…";
+      try { await send("update")(); } finally { update.disabled = false; update.textContent = "Update"; }
+    });
+  }
   const state = updating
-    ? el("p", { id:"updatestate", className:"fresh", textContent:"Updating. Railway builds the newer version, which takes a few minutes, and then the CRM stops answering for a short while. " +
-        "This page reloads by itself when the newer version is running." })
+    ? el("p", { id:"updatestate", className:"fresh" }, el("strong", { textContent:"Updating." }), " Railway builds the newer version, which takes a few minutes. " +
+        "Then the CRM stops answering for a short while. This page reloads by itself when the newer version is running.")
     : v.newer
-    ? el("p", { id:"updatestate", className:"fresh" }, "A newer version is out: ", ...name(v.newer),
-        failed && el("br"), failed && el("small", { textContent:"The last look failed, so there may be an even newer one. " + failed }))
+    ? el("div", { id:"updatestate", className:"fresh" }, el("p", {}, "A newer version is ready: ", ...name(v.newer)),
+        failed && el("p", {}, el("small", { textContent:"The last look failed, so there may be an even newer one. " + failed })),
+        update && el("p", {}, update),
+        update && el("p", {}, el("small", { textContent:"The CRM is away for a short while. No copy of your data is saved first: see More." })))
     : failed
     ? el("p", { id:"updatestate" }, el("strong", { textContent:"Could not look for a newer version, so there may be one." }), " " + failed)
     : v.sure
-    ? el("p", { id:"updatestate", textContent:"This is the newest version. Last looked " + when(v.looked) + "." })
+    ? el("p", { id:"updatestate" }, el("strong", { textContent:"You have the newest version." }), " Last looked " + when(v.looked) + ".")
     : v.latest
     ? el("p", { id:"updatestate" }, "This CRM is not among the latest versions on GitHub: it is older, or has changes of its own. The newest there is: ", ...name(v.latest))
     : el("p", { id:"updatestate", textContent:"Not looked for a newer version yet. Press Check now." });
-  const update = !updating && v.newer && v.can_update &&
-    sure("Update", "No copy of your data is saved first. Restart the CRM on the newer version?", send("update"));
-  if (update) { update.id = "updatenow"; update.firstChild.className = "primary"; }
   if (updating) watchUpdate(v);
-  const byHand = [
-    "If you installed with the Deploy on Railway button, Railway checks for a newer version when you open the project. It tells you there, and you choose when to take it. ",
-    "If it shows nothing, click the CRM's box, press Ctrl K (⌘K on a Mac) and try Deploy Latest Commit.", el("br"),
-    "If you connected your own copy on GitHub, Railway updates the CRM by itself when that copy changes, unless you turned that off."];
   return el("section", {},
-    el("div", { className:"head" }, el("h3", { textContent:"Update" }), !updating && el("span", {}, check, update && " ", update)),
-    v.id
-      ? el("p", { id:"version" }, "This CRM runs: ", ...name(v))
-      : el("p", { id:"version", textContent:"This CRM runs version " + v.number + ". The change it was built from is not known" +
-          (v.latest ? "." : " yet. The CRM finds out when it looks on GitHub.") }),
+    el("div", { className:"head" }, el("h3", { textContent:"Update" }), !updating && check),
     state,
     v.result && el("p", { id:"updateresult" },
       el("small", { style: v.result.ok ? "" : "color:#b42318", textContent:"Last update, " + when(v.result.at) + ": " + v.result.message })),
-    !v.can_update && el("div", { id:"updatetoken" }, el("p", {}, el("strong", { textContent:"To update from this page, do this once on Railway:" })),
-      el("ol", {},
-        el("li", { textContent:"Open your project, then Settings, then Tokens. Make a token for the environment the CRM runs in, and copy it." }),
-        el("li", {}, "Click the CRM's box, then Variables. Add ", el("code", { textContent:"QCORE_RAILWAY_TOKEN" }), " with the token as its value."),
-        el("li", { textContent:"Select Deploy. When the CRM is back, an Update button shows here whenever a newer version is out." }))),
-    autoSwitch(v, v.can_update, "The CRM looks every six hours. Nobody may be watching when it updates, so set a daily copy in the service's Backups tab on Railway first."),
-    el("p", { id:"updatehow" }, v.can_update ? "You can also update from your project on Railway. " : "Or update by hand, from your project on Railway. ", el("br"), ...byHand),
-    el("p", { id:"updatesafety" }, el("small", { textContent:"No copy of your data is saved before an update on Railway. Make one first: in the service's Backups tab on Railway, " +
-      "where you can also set a daily one, or with Export all data, under Your data. The CRM is away for a short while during an update. If the newer version does not start, the CRM stays away until you put the old program back: " +
-      "in the service's Deployments tab, click the three dots beside the last deployment that worked and choose Rollback. That puts back the program, not your data." })));
+    !updating && !v.can_update && keySetup(key),
+    !updating && !v.can_update && !v.sure && el("p", { id:"updatebyhand" }, el("strong", { textContent:"Or update by hand" }), el("br"),
+      outside(key.open_url, "Open this CRM on Railway", "openrailway"), el("br"),
+      "There, press Ctrl K (⌘K on a Mac) and choose Deploy Latest Commit."),
+    !updating && autoSwitch(v, v.can_update, "The CRM looks every six hours, and nobody may be watching when it updates. Set a daily copy in the Backups tab on Railway first."),
+    !updating && keyLine(key, v.can_update),
+    group("updatemore", "More", false, [],
+      v.id
+        ? el("p", { id:"version" }, "This CRM runs: ", ...name(v))
+        : el("p", { id:"version", textContent:"This CRM runs version " + v.number + ". The change it was built from is not known" +
+            (v.latest ? "." : " yet. The CRM finds out when it looks on GitHub.") }),
+      el("p", { id:"updatesafety" }, el("strong", { textContent:"Your data. " }), "No copy is saved before an update on Railway. Make one first: in the Backups tab of the CRM's box on Railway, " +
+        "where you can also set a daily one, or with Export all data, under Your data."),
+      el("p", {}, el("strong", { textContent:"If the CRM does not come back. " }), "On Railway, open the Deployments tab of the CRM's box. " +
+        "Click the three dots beside the last deployment that worked and choose Rollback. That puts back the program, not your data."),
+      el("p", { id:"updatekeyfacts" }, el("strong", { textContent:"The key. " }), "Railway calls it a token. It is kept with your data, so Railway's own backups of the disk hold it too. " +
+        "It is never shown again, and Export all data leaves it out. Whoever has it can change what this project runs on Railway. To take it back, delete it on ",
+        link(key.make_url, "Railway's token page"), " and press Remove here."),
+      el("p", {}, el("strong", { textContent:"If Railway refuses the update. " }), "Some project keys may not start one. Then make a workspace key on ",
+        link("https://railway.com/account/tokens", "your account's token page"), ", choose your workspace there, and save it here instead. " +
+        "It reaches everything in that workspace, so use it only then."),
+      el("p", { id:"updatehow" }, el("strong", { textContent:"By hand. " }), "Installed with the Deploy on Railway button? Railway also tells you of a newer version when you ",
+        link(key.open_url, "open the project"), ". Connected your own copy on GitHub? Then Railway updates the CRM when that copy changes, unless you turned that off.")));
+}
+
+// link opens a page elsewhere in a tab of its own; outside is one that looks like a button.
+const link = (href, textContent) => el("a", { href, textContent, target:"_blank", rel:"noopener" });
+const outside = (href, text, id) => Object.assign(link(href, text + " ↗"), { id, className:"button" });
+
+// keySetup is the one-time step that makes the Update button work: open the
+// page on Railway that makes a key, paste the key, Save. The server asks
+// Railway about it before keeping it; when it is refused, what was pasted stays.
+function keySetup(key, close) {
+  if (!key.can_save) return el("div", { id:"updatetoken", textContent:"To update from this page, add a Railway token as the variable QCORE_RAILWAY_TOKEN on Railway." });
+  const box = el("input", { type:"password", id:"railwaykey", autocomplete:"off", spellcheck:false, placeholder:"Paste the key", ariaLabel:"Railway key", maxLength:500 });
+  const error = el("p", { id:"railwaykeyerror", className:"wrong", role:"alert" });
+  const save = el("button", { type:"button", className:"primary", id:"railwaykeysave", textContent:"Save" });
+  save.onclick = async () => {
+    save.disabled = true;
+    save.textContent = "Checking…";
+    error.textContent = "";
+    try {
+      await call("POST", "/v1/update/key", { key:box.value });
+      box.value = "";
+      say("Railway key saved");
+      return await drawAccount();
+    } catch (failure) { error.textContent = failure.message; }
+    save.disabled = false;
+    save.textContent = "Save";
+  };
+  box.onkeydown = e => { if (e.key === "Enter" && !save.disabled) save.click(); };
+  return el("div", { id:"updatetoken", className:"setup" },
+    el("strong", { textContent: close ? "Replace the Railway key" : "Turn on one-click updates" }),
+    !close && el("p", { textContent:"Railway lets the CRM update itself only with a key from you. You do this once." }),
+    el("ol", {},
+      el("li", {}, outside(key.make_url, "Get a key from Railway", "getkey"), el("br"),
+        "Type any name, choose ", key.place ? el("strong", { textContent:key.place }) : "the environment the CRM runs in", ", and press Create. Railway shows a token: that is your key. Copy it."),
+      el("li", {}, "Paste it here:", el("div", { className:"paste" }, box, save), error)),
+    close && el("button", { type:"button", className:"link", textContent:"Cancel", onclick:close }));
+}
+
+// keyLine says which key is in use, and lets a saved one be replaced or removed.
+function keyLine(key, works) {
+  if (!key.saved && !key.variable) return null;
+  const remove = key.saved && sure("Remove", "The CRM forgets this key. Delete it on Railway too, so that nobody can use it.", async () => {
+    await call("DELETE", "/v1/update/key");
+    say("Railway key removed");
+    await drawAccount();
+  });
+  if (remove) remove.id = "removekey";
+  const ending = key.ends ? ", ending " + key.ends : "";
+  if (key.variable) return el("div", { id:"keyline" },
+    el("p", { textContent:"The Railway key in use is the variable QCORE_RAILWAY_TOKEN. Change it on Railway." }),
+    remove && el("p", {}, "The key saved here" + ending + " is not used while that variable is there. ", remove));
+  if (!works) return null;
+  const line = el("div", { id:"keyline" }), again = keySetup(key, () => { again.hidden = true; shown.hidden = false; });
+  again.hidden = true;
+  const replace = el("button", { type:"button", className:"link", id:"replacekey", textContent:"Replace" });
+  const shown = el("p", {}, "✓ Railway key saved" + ending + ". ", replace, " ", remove);
+  replace.onclick = () => { shown.hidden = true; again.hidden = false; again.querySelector("input").focus(); };
+  line.append(shown, again);
+  if (key.kind === "wide") line.append(el("p", { id:"widekey", className:"wrong", textContent:"This key reaches more than this CRM: everything in your Railway workspace, or your whole Railway account. " +
+    "A key from this project is safer. Keep this one only if Railway refuses the update with that." }));
+  return line;
 }
 
 // watchUpdate waits for what was asked. A newer version running means this
@@ -1712,7 +1795,7 @@ async function drawAccount(made) {
     group("data", "Your data", false, [],
       section("Export", el("button", { id:"exportall", textContent:"Export all data", onclick:guard(exportAll) }),
         el("p", { textContent:"Downloads one file with everything in this CRM: every object with its fields, rules and rows, " +
-          "and the emails filed on them. Passwords, keys and the Gmail connection are left out." }))),
+          "and the emails filed on them. Passwords, keys, the Railway key and the Gmail connection are left out." }))),
     group("updates", "Updates", notices.length > 0, notices,
       updateSection(version),
       releases.on && section("Release emails", null,

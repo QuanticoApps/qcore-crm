@@ -164,6 +164,8 @@ type view struct {
 	// CanUpdate says the CRM on Railway holds a token to update itself with.
 	CanUpdate bool `json:"can_update,omitempty"`
 	Auto      bool `json:"auto"` // the CRM updates itself
+	// Key is what the owner may know of that token.
+	Key *keyView `json:"railway_key,omitempty"`
 }
 
 func current(info Info, dataDir string, now time.Time) view {

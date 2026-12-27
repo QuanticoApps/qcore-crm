@@ -32,18 +32,24 @@ type railway struct {
 	tree string // content id of the files it was built from; may be empty
 	sha  string // the change Railway says it built; may be empty
 
-	deployment string    // this deploy's id at Railway
-	dataDir    string    // where the last update asked for is noted
-	deployer   *deployer // nil without a Railway token
+	deployment string   // this deploy's id at Railway
+	dataDir    string   // where the last update asked for is noted
+	place      deployer // where on Railway it runs
+	placeName  string   // the environment there, by name; may be empty
+	variable   bool     // the token comes from the variable, which wins over a saved one
+	shared     bool     // anyone may make an account here, so none of them holds the server's key
 	// The waits of the same names, which the tests shorten.
 	followEvery, settle time.Duration
 
 	looking  sync.Mutex // one look at a time
 	updating sync.Mutex // one press at a time
+	keying   sync.Mutex // one change of the key at a time
 	mu       sync.Mutex // guards what follows
 	seen     view
-	newest   listed   // the newest version at the last look that worked
-	last     deployed // the last update asked for
+	newest   listed    // the newest version at the last look that worked
+	last     deployed  // the last update asked for
+	key      savedKey  // the token pasted under Setup, if any
+	deployer *deployer // nil without a Railway token
 }
 
 // newRailway returns nil when the server does not run on Railway.
@@ -52,7 +58,7 @@ func newRailway(info Info, dataDir string, env func(string) string) *railway {
 		return nil
 	}
 	r := &railway{url: publicVersions, tree: tree, sha: env("RAILWAY_GIT_COMMIT_SHA"),
-		deployment: env("RAILWAY_DEPLOYMENT_ID"), dataDir: dataDir, deployer: newDeployer(env), followEvery: followEvery, settle: settle}
+		deployment: env("RAILWAY_DEPLOYMENT_ID"), dataDir: dataDir, place: placeOf(env), placeName: env("RAILWAY_ENVIRONMENT_NAME"), followEvery: followEvery, settle: settle}
 	if url := env("QCORE_VERSIONS_URL"); url != "" { // a stand-in, for the checks
 		r.url = url
 	}
@@ -62,6 +68,9 @@ func newRailway(info Info, dataDir string, env func(string) string) *railway {
 	}
 	r.seen = view{Info: info, Number: number, Railway: true}
 	r.recall()
+	r.deployer = r.place.with(env(tokenName))
+	r.variable = r.deployer != nil
+	r.useKey(readKey(dataDir))
 	return r
 }
 
@@ -70,6 +79,7 @@ func (r *railway) current() view {
 	defer r.mu.Unlock()
 	out := r.seen
 	out.CanUpdate, out.Result, out.Auto = r.deployer != nil, r.last.Result, autoOn(r.dataDir)
+	out.Key = r.keyView()
 	if r.last.Going {
 		out.Asked, out.Result = AskUpdate, nil
 	}

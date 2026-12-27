@@ -1,6 +1,6 @@
 // Package export downloads everything a CRM holds as one JSON file: each
 // object with its fields, rules and rows, then the emails filed on them.
-// Nothing secret is in the file: no passwords, keys, sign-ins or Gmail connection.
+// Nothing secret is in the file: no passwords, keys, sign-ins, Gmail connection or Railway key.
 package export
 
 import (
@@ -82,7 +82,7 @@ func download(r *platform.Request) (any, error) {
 func write(ctx context.Context, w io.Writer, t *platform.Tenant, all []object, now time.Time) error {
 	out := &writer{w: w}
 	out.text(`{"format":`).value(Format).text(`,"crm":`).value(t.ID).text(`,"exported_at":`).value(now.Format(time.RFC3339))
-	out.text(`,"left_out":`).value("passwords, keys, sign-ins, the Gmail connection, and tabs that were deleted")
+	out.text(`,"left_out":`).value("passwords, keys, sign-ins, the Gmail connection, the Railway key, and tabs that were deleted")
 	out.text(`,"objects":[`)
 	for i, o := range all {
 		if i > 0 {

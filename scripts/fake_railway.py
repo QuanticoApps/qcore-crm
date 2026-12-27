@@ -2,7 +2,8 @@
 GET /versions is GitHub's public list of versions: the file "versions" in the
 folder, or a refusal when there is none.
 POST is Railway's API. It takes the token rail-token, as a project token when a
-file "project-token" is there and as a workspace token otherwise. A deploy adds
+file "project-token" is there and as a workspace token otherwise. The token
+elsewhere-token is a project token of another project. A deploy adds
 the version asked for to the file "deploys", unless the file "refuse" gives a
 reason not to. How a deploy stands is read from the file "status"."""
 import json
@@ -35,12 +36,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
         query, given = asked["query"], asked.get("variables") or {}
+        if self.headers.get("Project-Access-Token") == "elsewhere-token" and "projectToken" in query:
+            return self.reply(200, '{"data":{"projectToken":{"projectId":"p2","environmentId":"e2"}}}')
         project = os.path.exists(os.path.join(FOLDER, "project-token"))
         token = self.headers.get("Project-Access-Token") if project else self.headers.get("Authorization")
         if token != ("rail-token" if project else "Bearer rail-token"):
             return self.say("Not Authorized")
         if "projectToken" in query:
-            return self.reply(200, '{"data":{"projectToken":{"projectId":"p1"}}}')
+            return self.reply(200, '{"data":{"projectToken":{"projectId":"p1","environmentId":"e1"}}}')
         if "serviceInstanceDeployV2" in query:
             if (given["service"], given["environment"]) != ("s1", "e1"):
                 return self.say("Service not found")
@@ -49,6 +52,8 @@ class Handler(BaseHTTPRequestHandler):
             with open(os.path.join(FOLDER, "deploys"), "a") as record:
                 record.write(given["sha"] + "\n")
             return self.reply(200, '{"data":{"serviceInstanceDeployV2":"d2"}}')
+        if "serviceInstance(" in query:
+            return self.reply(200, '{"data":{"serviceInstance":{"id":"i1"}}}')
         return self.reply(200, json.dumps({"data": {"deployment": {"status": read("status").strip()}}}))
 
     def say(self, message):
