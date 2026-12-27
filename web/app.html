@@ -1418,7 +1418,7 @@ function askMakers(v, version) {
   open(el("strong", { textContent:"Ask a question or request a feature" }),
     row("What is it?", kind), row("Message", message), row("Email for the answer", email),
     el("small", { id:"asksends", textContent:"This is sent by email to the makers of Quantico Core: your message and what it is, the email address above, and the version of this CRM (" +
-      (version || "unknown") + "). Nothing else is sent, and only when you press Send." }),
+      version + "). Nothing else is sent, and only when you press Send." }),
     error, el("div", { className:"row" }, el("button", { value:"cancel", textContent:"Cancel" }), go));
   message.focus();
 }
@@ -1535,8 +1535,8 @@ function updateSection(v) {
     el("div", { className:"head" }, el("h3", { textContent:"Update" }), button),
     v.id
       ? el("p", { id:"version" }, "This CRM runs: ", el("strong", { textContent:v.title }), el("br"),
-          el("small", { textContent:when(v.date) + " · " + v.id }))
-      : el("p", { id:"version", textContent:"Which version this CRM runs is not known: it was started without ./start.sh, which is what records it." }),
+          el("small", { textContent:"Version " + v.number + " · " + when(v.date) + " · " + v.id }))
+      : el("p", { id:"version", textContent:"This CRM runs version " + v.number + ". The change it was built from is not known: it was started without ./start.sh, which is what records it." }),
     state,
     v.result && el("p", { id:"updateresult" },
       el("small", { style: v.result.ok ? "" : "color:#b42318", textContent:"Last update, " + when(v.result.at) + ": " + v.result.message })),
@@ -1551,7 +1551,7 @@ function updateSection(v) {
 // docs.railway.com/templates/updates, /deployments/github-autodeploys and /integrations/api.
 function railwayUpdate(v, when, lastLooked, check, send) {
   const name = version => [el("strong", { textContent:version.title || version.id }), el("br"),
-    el("small", { textContent:(version.date ? when(version.date) + " · " : "") + version.id })];
+    el("small", { textContent:(version.number ? "Version " + version.number + " · " : "") + (version.date ? when(version.date) + " · " : "") + version.id })];
   const failed = v.look_failed && "Last tried " + when(v.look_failed) + ". " + lastLooked + " The CRM keeps trying by itself.";
   const updating = v.asked === "update";
   const state = updating
@@ -1579,7 +1579,7 @@ function railwayUpdate(v, when, lastLooked, check, send) {
     el("div", { className:"head" }, el("h3", { textContent:"Update" }), !updating && el("span", {}, check, update && " ", update)),
     v.id
       ? el("p", { id:"version" }, "This CRM runs: ", ...name(v))
-      : el("p", { id:"version", textContent:"Which version this CRM runs is not known" +
+      : el("p", { id:"version", textContent:"This CRM runs version " + v.number + ". The change it was built from is not known" +
           (v.latest ? "." : " yet. The CRM finds out when it looks on GitHub.") }),
     state,
     v.result && el("p", { id:"updateresult" },
@@ -1633,9 +1633,10 @@ async function drawAccount(made) {
   const section = (title, button, ...children) => el("section", {},
     el("div", { className:"head" }, el("h3", { textContent:title }), button), ...children.filter(Boolean));
   panel("account", "Account",
+    el("p", { id:"versionnumber", textContent:"Version " + version.number }),
     questions.on && section("Help", null,
       el("p", { textContent:"Write to the makers of Quantico Core. The answer comes by email." }),
-      el("button", { id:"askmakers", textContent:"Ask a question or request a feature", onclick: () => askMakers(questions, version.id) })),
+      el("button", { id:"askmakers", textContent:"Ask a question or request a feature", onclick: () => askMakers(questions, version.number + (version.id ? ", id " + version.id : "")) })),
     section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),
       el("p", { textContent:"The password you sign in with." })),
     section("Sign-out time", signoutTime,

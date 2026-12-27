@@ -107,7 +107,7 @@ On Railway an update is a new deploy. Railway deploys by itself each time a chan
 
 - To choose when: in the service's **Settings**, turn the automatic deploys off. Then deploy by hand from the command palette with **Deploy Latest Commit**.
 - Installed with the button: by Railway's documentation it does not deploy by itself at each change. Railway shows in the project that an update is available, and you choose when to take it.
-- The **Update** section under **Account** shows which version runs and whether a newer one is out. With a Railway token it also has an **Update** button.
+- The **Update** section under **Account** shows which version runs, with the number that is also at the very top of **Account**, and whether a newer one is out. With a Railway token it also has an **Update** button.
 
 ### Update from inside the CRM
 
