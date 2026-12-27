@@ -43,6 +43,14 @@ serve() {
 serve
 curl -sf "$B/" | grep -q '<title>CRM</title>' && echo "screens served"
 
+# The tab icon: the file itself, to a visitor who has not signed in, and named by the screens.
+curl -sf -D "$WORK/icon.head" -o "$WORK/icon" "$B/favicon.ico" && cmp -s web/favicon.ico "$WORK/icon" ||
+  fail "/favicon.ico does not answer with the bytes of web/favicon.ico"
+grep -qi '^content-type: image/x-icon' "$WORK/icon.head" && grep -qi '^cache-control: public, max-age=86400' "$WORK/icon.head" ||
+  fail "/favicon.ico is not sent as an icon the browser may keep"
+curl -sf "$B/" | grep -q '<link rel="icon" href="/favicon.ico">' || fail "the screens do not name their icon"
+echo "the tab icon is served without signing in"
+
 SESSION=$(curl -sf "$B/v1/auth/register" -d '{"email":"sam@ourco.com","password":"correct-horse-battery-9","org_name":"Demo"}')
 AUTH="Authorization: Bearer $(echo "$SESSION" | json access_token)"
 ORG="$B/v1/t/$(echo "$SESSION" | json tenant_id)"

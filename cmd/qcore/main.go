@@ -136,6 +136,12 @@ func main() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Write(web.Page)
 	})
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/x-icon")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Write(web.Icon)
+	})
 
 	log.Printf("listening on %s (datadir=%s)", *addr, *dataDir)
 	server := &http.Server{Addr: *addr, Handler: mux,
