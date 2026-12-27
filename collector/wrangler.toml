@@ -8,11 +8,18 @@ workers_dev = false
 preview_urls = false
 routes = [{ pattern = "hello.quanticocrm.com", custom_domain = true }]
 
-# Cloudflare itself holds it to one recipient and one sender, whatever the code says.
+# Signups and questions: Cloudflare itself holds these to one recipient and one
+# sender, whatever the code says.
 [[send_email]]
 name = "EMAIL"
 allowed_destination_addresses = ["hi@quanticocrm.com"]
 allowed_sender_addresses = ["collector@notify.quanticocrm.com"]
+
+# Password reset codes go to the person who asked, so any recipient, from one
+# sender of their own.
+[[send_email]]
+name = "RESET_EMAIL"
+allowed_sender_addresses = ["password@notify.quanticocrm.com"]
 
 # Counts what came in today, in one place for the whole world.
 [[durable_objects.bindings]]
