@@ -14,7 +14,20 @@ cd "$(dirname "$0")"
 here=$PWD
 
 stop() { echo "$*"; exit 1; }
-describe() { git log -1 --no-merges --format='%s' "$1"; }
+# describe names a change by the number and title at the top of its list of
+# versions. Without a number, or with one no higher than that of a second change
+# given, it is the title of its last change that is not a merge.
+describe() {
+  local list=internal/modules/version/versions.txt line had=0
+  line=$(git show "$1:$list" 2>/dev/null | sed -n 1p) || line=""
+  [ -z "${2:-}" ] || had=$(git show "$2:$list" 2>/dev/null | sed -n 1p) || had=0
+  had=${had%% *}
+  if [[ "$line" =~ ^([0-9]+)\ (.+)$ ]] && [ "${BASH_REMATCH[1]}" -gt "${had:-0}" ]; then
+    echo "Version ${BASH_REMATCH[1]}: ${BASH_REMATCH[2]}"
+  else
+    git log -1 --no-merges --format='%s' "$1"
+  fi
+}
 
 update() {
   git rev-parse HEAD >/dev/null 2>&1 || stop "This folder is not a copy made with git clone, so it cannot be updated this way."
@@ -49,7 +62,7 @@ update() {
   [ -n "$saved" ] || stop "Not updated: could not save a copy of the data first."
   echo "Data saved in $saved"
 
-  echo "Building: $(describe "$new")"
+  echo "Building: $(describe "$new" "$old")"
   forward
   if ! log=$(./start.sh 2>&1); then
     back
@@ -77,7 +90,7 @@ update() {
     fi
     stop "The new version did not start, and neither did the old one. Your data is safe; the copy saved before the update is in $saved"
   fi
-  echo "Updated to: $(describe "$new"). The copy saved before the update is in $saved"
+  echo "Updated to: $(describe "$new" "$old"). The copy saved before the update is in $saved"
 }
 
 # --- the checker ---------------------------------------------------------------
@@ -101,12 +114,12 @@ tick() {
     if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ] && git merge-base --is-ancestor HEAD origin/main; then
       echo "newer_id=$(git log -1 --format=%h origin/main)"
       echo "newer_date=$(git log -1 --format=%cI origin/main)"
-      echo "newer_title=$(describe origin/main)"
+      echo "newer_title=$(describe origin/main HEAD)"
     elif ! git merge-base --is-ancestor HEAD origin/main; then
       # Changes of its own: an update would be refused, whatever is waiting.
       echo "latest_id=$(git log -1 --format=%h origin/main)"
       echo "latest_date=$(git log -1 --format=%cI origin/main)"
-      echo "latest_title=$(describe origin/main)"
+      echo "latest_title=$(describe origin/main HEAD)"
     fi
   }
   # Looks when asked, and otherwise every quarter of an hour.

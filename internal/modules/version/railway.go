@@ -28,7 +28,12 @@ var tree string
 
 // railway is what the server on Railway knows about versions.
 type railway struct {
-	url  string // the list of versions
+	url string // the list of versions
+
+	// fileURL is where a version's own versions.txt is read; empty reads none.
+	fileURL         string
+	namedSHA, named string // the last name read, and whose it is; guarded by looking
+
 	tree string // content id of the files it was built from; may be empty
 	sha  string // the change Railway says it built; may be empty
 
@@ -57,14 +62,17 @@ func newRailway(info Info, dataDir string, env func(string) string) *railway {
 	if env("RAILWAY_PROJECT_ID") == "" {
 		return nil
 	}
-	r := &railway{url: publicVersions, tree: tree, sha: env("RAILWAY_GIT_COMMIT_SHA"),
+	r := &railway{url: publicVersions, fileURL: publicFile, tree: tree, sha: env("RAILWAY_GIT_COMMIT_SHA"),
 		deployment: env("RAILWAY_DEPLOYMENT_ID"), dataDir: dataDir, place: placeOf(env), placeName: env("RAILWAY_ENVIRONMENT_NAME"), followEvery: followEvery, settle: settle}
 	if url := env("QCORE_VERSIONS_URL"); url != "" { // a stand-in, for the checks
-		r.url = url
+		r.url, r.fileURL = url, env("QCORE_VERSION_FILE_URL")
 	}
 	// Railway names the change only when GitHub started the deploy.
 	if info.ID == "" && r.sha != "" {
 		info = Info{ID: short(r.sha), Title: firstLine(env("RAILWAY_GIT_COMMIT_MESSAGE"))}
+		if strings.HasPrefix(info.Title, "Merge ") {
+			info.Title = title
+		}
 	}
 	r.seen = view{Info: info, Number: number, Railway: true}
 	r.recall()
@@ -118,6 +126,18 @@ func (r *railway) look(now time.Time) error {
 	r.looking.Lock()
 	defer r.looking.Unlock()
 	list, err := readVersions(r.url)
+	at, name := -1, "" // where this server is in the list, and what the newest is called
+	if err == nil {
+		for i, version := range list {
+			if version.SHA == r.sha || r.tree != "" && version.Commit.Tree.SHA == r.tree {
+				at = i
+				break
+			}
+		}
+		if at != 0 {
+			name = r.nameNewest(list)
+		}
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err != nil {
@@ -128,27 +148,30 @@ func (r *railway) look(now time.Time) error {
 	r.seen.Newer, r.seen.Latest, r.seen.Sure = nil, nil, false
 	r.newest = list[0]
 	newest := list[0].info()
-	for i, version := range list {
-		if version.SHA != r.sha && (r.tree == "" || version.Commit.Tree.SHA != r.tree) {
-			continue
-		}
-		r.seen.Info = version.info()
-		if i == 0 {
-			r.seen.Sure = true
-		} else {
-			r.seen.Newer = &newest
-		}
+	newest.Title = name
+	if at < 0 {
+		// Older than the whole list, or a copy with changes of its own.
+		r.seen.Latest = &newest
 		return nil
 	}
-	// Older than the whole list, or a copy with changes of its own.
-	r.seen.Latest = &newest
+	r.seen.Info = list[at].info()
+	// A merge is what runs here, so what it changed is in this program's list.
+	if len(list[at].Parents) > 1 {
+		r.seen.Info.Title = title
+	}
+	if at == 0 {
+		r.seen.Sure = true
+	} else {
+		r.seen.Newer = &newest
+	}
 	return nil
 }
 
 // listed is one version as GitHub lists it.
 type listed struct {
-	SHA    string `json:"sha"`
-	Commit struct {
+	SHA     string     `json:"sha"`
+	Parents []struct{} `json:"parents"` // two or more for a merge
+	Commit  struct {
 		Message   string `json:"message"`
 		Committer struct {
 			Date string `json:"date"`
