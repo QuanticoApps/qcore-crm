@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 if [ ! -f .env ]; then
   (umask 077; printf 'QCORE_GOOGLE_CLIENT_ID=\nQCORE_GOOGLE_CLIENT_SECRET=\n' > .env)
 fi
-# Tells the build which change of the code this is, for the Account screen.
+# Tells the build which change of the code this is, for the Setup screen.
 # The title is that of the last change that is not a merge.
 if git rev-parse HEAD >/dev/null 2>&1; then
   QCORE_VERSION_ID=$(git log -1 --format=%h)

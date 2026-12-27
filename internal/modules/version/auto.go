@@ -71,7 +71,7 @@ func switchAuto(info Info, dataDir string, host *railway) platform.Handler {
 		}
 		now := time.Now()
 		if *in.On && host != nil && host.deployer == nil {
-			return nil, platform.Conflict("the CRM has no Railway token; see the Update section under Account")
+			return nil, platform.Conflict("the CRM has no Railway token; see the Update section under Setup")
 		}
 		if *in.On && host == nil && !current(info, dataDir, now).Checker {
 			return nil, platform.Conflict("the update checker is not running on the server; run ./update.sh checker on there")

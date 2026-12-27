@@ -31,7 +31,7 @@ It brings the parts every CRM needs:
 ## Get started
 
 > [!NOTE]
-> After you first sign in, change the temporary password under **Account**.
+> After you first sign in, change the temporary password under **Setup**.
 
 ### With the button
 
@@ -50,7 +50,7 @@ It prints a temporary password and where to sign in. [More about this install](d
 
 ### Connect your agent
 
-Make a key under **Account**, which also shows your address. For Claude Code:
+Make a key under **Setup**, which also shows your address. For Claude Code:
 
 ```sh
 claude mcp add --transport http crm "<your address>" --header "Authorization: Bearer <key>"
@@ -72,12 +72,12 @@ There are none. The CRM never reports on you or your data.
 Three forms reach us, each only when you fill it in and send it. You can turn off each one:
 
 - [Release emails](docs/host.md#release-emails): your email address. The CRM asks for it now and then.
-- [A question](docs/host.md#questions-to-the-makers) under **Account**: what you write, your reply email and the version of the CRM.
+- [A question](docs/host.md#questions-to-the-makers) under **Setup**: what you write, your reply email and the version of the CRM.
 - [Forgot password?](docs/host.md#password-reset-emails) on the sign-in page: your email address and a code, which our sender emails to you.
 
 ## Help
 
-- A question, or a feature you miss? Press **Account**, then **Help**, then **Ask a question or request a feature**.
+- A question, or a feature you miss? Press **Setup**, then **Help**, then **Ask a question or request a feature**.
 - Something broken or missing? [Open an issue](https://github.com/QuanticoApps/qcore-crm/issues).
 - All the guides are in [docs](docs).
 

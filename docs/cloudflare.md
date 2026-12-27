@@ -72,21 +72,21 @@ Cloudflare adds the DNS record for you.
 
 ### 5. Open it
 
-Open `https://crm.example.com`, sign in with your email and the temporary password, then change the password under **Account**.
+Open `https://crm.example.com`, sign in with your email and the temporary password, then change the password under **Setup**.
 
 ## Click around
 
 - The tabs along the top: **Accounts** and **Contacts**.
 - **Add Account** (it names the tab you are on) adds a row. Click a cell, type, press Enter.
-- **Account**, then **New object**, makes your own tab.
+- **Setup**, then **New object**, makes your own tab.
 - **Columns** chooses which of the tab's fields show as columns: show another one, hide one, or move one left or right.
 - **Fields** makes a new field, changes a field's name, makes it required, or sets its choices.
 - **Rules** adds a check that runs on every save.
-- **Account** makes keys for programs and shows the address for AI assistants. See [Connect an AI agent](agents.md).
+- **Setup** makes keys for programs and shows the address for AI assistants. See [Connect an AI agent](agents.md).
 
 ## Bring in a change
 
-When the CRM's code changes, open **Account**, then **Updates**, and press **Update**. Or, on the computer:
+When the CRM's code changes, open **Setup**, then **Updates**, and press **Update**. Or, on the computer:
 
 ```sh
 ./update.sh

@@ -27,8 +27,8 @@ This needs no email. On the computer that runs the CRM, in this folder:
 ./reset-password.sh you@example.com
 ```
 
-It prints a temporary password and signs you out everywhere. Sign in with it, then change it under **Account**. Without Docker, run `qcore reset-password -datadir <dir> you@example.com`.
+It prints a temporary password and signs you out everywhere. Sign in with it, then change it under **Setup**. Without Docker, run `qcore reset-password -datadir <dir> you@example.com`.
 
-Keys keep working after a reset. Remove them under **Account** if someone else may have had your password.
+Keys keep working after a reset. Remove them under **Setup** if someone else may have had your password.
 
 On Railway, follow [these steps](railway.md#forgot-your-password) instead.

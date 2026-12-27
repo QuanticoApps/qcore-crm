@@ -21,6 +21,9 @@ print(v)' "$1"; }
 [ "$(grep -rhoE 'https://railway\.com/(deploy|template|new/template)/[^) ]+' README.md docs | sort -u | wc -l)" -le 1 ] ||
   fail "the README and docs/railway.md give different addresses for the Railway button"
 
+# The panel behind the button at the top right is called Setup, everywhere a person is sent there.
+! grep -rnE '\*\*Account( >|\*\*)|under Account\b' README.md docs cmd internal web ./*.sh || fail "the lines above call Setup by its old name"
+
 scripts/check-version.sh
 
 go build -o "$WORK/server" ./cmd/qcore
@@ -42,6 +45,7 @@ serve() {
 }
 serve
 curl -sf "$B/" | grep -q '<title>CRM</title>' && echo "screens served"
+curl -sf "$B/" | grep -q 'id="accountbtn">Setup<' || fail "the button at the top right does not say Setup"
 
 # The tab icon: the file itself, to a visitor who has not signed in, and named by the screens.
 curl -sf -D "$WORK/icon.head" -o "$WORK/icon" "$B/favicon.ico" && cmp -s web/favicon.ico "$WORK/icon" ||
@@ -109,7 +113,7 @@ NUMBER=$(sed -n '1s/ .*//p' internal/modules/version/versions.txt)
 [ "$(call "$B/v1/version" | json number)" = "$NUMBER" ] || fail "the version number is not $NUMBER"
 echo "version shown to the owner only"
 
-echo "== update: asked under Account, done by the checker =="
+echo "== update: asked under Setup, done by the checker =="
 tool() { "$WORK/server" "$@" -datadir "$WORK/data"; }
 [ "$(call "$B/v1/version" | json checker)" = False ] || fail "a checker is seen before one ran"
 [ "$(status "$B/v1/update" -d '{"what":"update"}')" = 409 ] || fail "an update was taken with no checker to do it"

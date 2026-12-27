@@ -31,7 +31,7 @@ const (
 	lookFresh = time.Hour
 )
 
-// Result is how the last update asked for under Account ended.
+// Result is how the last update asked for under Setup ended.
 type Result struct {
 	OK      bool      `json:"ok"`
 	Message string    `json:"message"`
@@ -146,7 +146,7 @@ func Report(dataDir string, lines io.Reader, now time.Time) error {
 	return askByItself(dataDir, status)
 }
 
-// view is what the Account screen reads.
+// view is what the Setup screen reads.
 type view struct {
 	Info
 	Number  int        `json:"number"`           // the version number, built in

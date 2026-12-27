@@ -117,7 +117,7 @@ func main() {
 	case err != nil:
 		log.Fatalf("make the owner's account: %v", err)
 	case password != "":
-		fmt.Printf("Account made for %s.\nTemporary password: %s\nSign in with it, then change it under Account.\n", *ownerEmail, password)
+		fmt.Printf("Account made for %s.\nTemporary password: %s\nSign in with it, then change it under Setup.\n", *ownerEmail, password)
 	case !hasAccount && !*openSignup && os.Getenv("RAILWAY_PROJECT_ID") != "":
 		log.Fatal("No owner email is set, so whoever opened the address first would own this CRM. " +
 			"In Railway, add the variable QCORE_OWNER_EMAIL with your email to this service, then deploy again. See docs/railway.md.")

@@ -14,7 +14,7 @@ With the button, Railway attaches the disk and makes the web address for you:
 2. Beside the line that says a variable value is needed, select **Configure**. Type your email as `QCORE_OWNER_EMAIL`, and leave `PORT` as it is.
 3. Select **Deploy**. This starts a real service, which Railway charges for. The first build takes a few minutes.
 4. Click the service's box, then the **Deployments** tab, then the newest deployment or its **View logs**. Choose the **Deploy Logs** tab and copy the password after `Temporary password:`. It is shown once, at the first start only.
-5. Open the service's address, under **Settings > Networking > Public Networking**. Sign in with your email and that password, then change the password under **Account**.
+5. Open the service's address, under **Settings > Networking > Public Networking**. Sign in with your email and that password, then change the password under **Setup**.
 
 If the **Gmail** tab later shows a redirect address that is not your web address, deploy once more: the CRM learns its address when it starts.
 
@@ -80,7 +80,7 @@ The CRM made your account at its first start and wrote a temporary password to i
 
 1. Click the service's box, open the **Deployments** tab, then the service's first deployment or its **View logs**, and choose the **Deploy Logs** tab. Find the line `Temporary password:`, under `Account made for` your email. It is shown once, at the first start only.
 2. Open the address, and sign in with your email and that password.
-3. Under **Account**, change the password straight away: the temporary one stays readable in the logs.
+3. Under **Setup**, change the password straight away: the temporary one stays readable in the logs.
 
 You are now in the CRM. It starts with sample rows, so there is something to click.
 
@@ -97,7 +97,7 @@ The CRM holds one account, and it is yours: **Create an account** on the sign-in
 
 Your data lives in the volume and stays across deploys and restarts. Deleting the volume, or the service with it, erases the data.
 
-Railway can save copies of a volume: open the service's **Backups** tab to make one or to set a daily, weekly or monthly schedule. **Account**, then **Your data**, then **Export all data**, downloads everything as one file as well.
+Railway can save copies of a volume: open the service's **Backups** tab to make one or to set a daily, weekly or monthly schedule. **Setup**, then **Your data**, then **Export all data**, downloads everything as one file as well.
 
 Run one copy of the service, which is how Railway starts it. Railway cannot share a volume between copies.
 
@@ -107,7 +107,7 @@ On Railway an update is a new deploy. Railway deploys by itself each time a chan
 
 - To choose when: in the service's **Settings**, turn the automatic deploys off. Then deploy by hand from the command palette with **Deploy Latest Commit**.
 - Installed with the button: by Railway's documentation it does not deploy by itself at each change. Railway shows in the project that an update is available, and you choose when to take it.
-- **Updates** under **Account** shows which version runs, with the number that is also at the very top of **Account**, and whether a newer one is out. With a Railway token it also has an **Update** button.
+- **Updates** under **Setup** shows which version runs, with the number that is also at the very top of **Setup**, and whether a newer one is out. With a Railway token it also has an **Update** button.
 
 ### Update from inside the CRM
 
@@ -117,7 +117,7 @@ Railway lets the CRM ask for a new deploy only with a token from your account. Y
 2. Click the CRM's box, open **Variables**, and add `QCORE_RAILWAY_TOKEN` with the token as its value.
 3. Select **Deploy** and wait until the CRM is back.
 
-Under **Account**, **Updates** now shows an **Update** button whenever a newer version is out. Press it, and Railway builds that version while the CRM keeps running, then swaps over. The section says it worked only once the newer version runs. If Railway refuses, or the build fails, it says so in red and the CRM stays on its version.
+Under **Setup**, **Updates** now shows an **Update** button whenever a newer version is out. Press it, and Railway builds that version while the CRM keeps running, then swaps over. The section says it worked only once the newer version runs. If Railway refuses, or the build fails, it says so in red and the CRM stays on its version.
 
 - **It says *Railway refused*, *Not Authorized*.** Railway's documentation says a project token can deploy, but some people report a refusal. Then make a *workspace token* on [your account's tokens page](https://railway.com/account/tokens), choosing your workspace, and use it as the value instead. It reaches every project in that workspace, so use it only if the first kind is refused.
 - **It says a commit was not found.** The CRM asks for a version of the public repository. An install that follows your own copy on GitHub is updated by bringing the change into that copy.
@@ -133,10 +133,10 @@ The CRM uses Railway's [public API](https://docs.railway.com/integrations/api). 
 
 To update an install made with the button:
 
-1. Save a copy of your data first; nothing does it for you. Use the service's **Backups** tab, or **Export all data** under **Account > Your data**.
+1. Save a copy of your data first; nothing does it for you. Use the service's **Backups** tab, or **Export all data** under **Setup > Your data**.
 2. Open the project on Railway. Railway checks for a newer version each time you open it, and shows a notice when there is one. Take the update from there.
-3. No notice, though **Account** says a newer version is out? Click the service's box, press `Ctrl K` or `⌘K`, and try **Deploy Latest Commit**.
-4. Open **Account** again. **Updates** should name the newer version.
+3. No notice, though **Setup** says a newer version is out? Click the service's box, press `Ctrl K` or `⌘K`, and try **Deploy Latest Commit**.
+4. Open **Setup** again. **Updates** should name the newer version.
 
 If the newer version does not start, the CRM stays away until you put the old program back. In the **Deployments** tab, click the three dots beside the last deployment that worked and choose **Rollback**. That puts back the program, not your data.
 
@@ -153,7 +153,7 @@ If no email comes, reset it yourself. The page names `./reset-password.sh`, whic
 1. In the service's **Settings**, set the custom start command to `/qcore reset-password -datadir /data you@example.com`, and deploy.
 2. Open the deploy logs. They show `Temporary password:`; if it shows more than once, the last one counts.
 3. Remove the custom start command and deploy again.
-4. Sign in with the temporary password, then change it under **Account**.
+4. Sign in with the temporary password, then change it under **Setup**.
 
 This follows Railway's documentation and has not been run on a real account.
 
