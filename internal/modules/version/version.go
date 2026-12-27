@@ -22,7 +22,7 @@ func FromEnv() Info {
 	return Info{ID: os.Getenv("QCORE_VERSION_ID"), Date: os.Getenv("QCORE_VERSION_DATE"), Title: os.Getenv("QCORE_VERSION_TITLE")}
 }
 
-// Module adds the calls behind the Update section of the Account screen.
+// Module adds the calls behind the Update section of the Setup screen.
 func Module(info Info, dataDir string) platform.Module {
 	host := newRailway(info, dataDir, os.Getenv)
 	if host != nil {

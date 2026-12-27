@@ -41,7 +41,7 @@ type service struct {
 	limiter *platform.Limiter
 }
 
-// Module adds the calls behind the pop-up and the Account section. address
+// Module adds the calls behind the pop-up and the Setup section. address
 // comes from collector.Address; with "" nothing is asked and nothing can be sent.
 func Module(address string) platform.Module {
 	return func(app *platform.App) {

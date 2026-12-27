@@ -36,7 +36,7 @@ A sign-in token lasts while you keep using it: 30 minutes idle, 24 hours at most
 
 ## Keys for programs
 
-Under **Account > Keys and AI assistants**, choose **+ New key**. The key is shown once. Use it in place of the sign-in token:
+Under **Setup > Keys and AI assistants**, choose **+ New key**. The key is shown once. Use it in place of the sign-in token:
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" $ORG/data/contacts/records
@@ -46,7 +46,7 @@ A key lasts until you remove it. It can read, change and delete your data and se
 
 ## AI assistants
 
-See [Connect an AI agent](agents.md). You need a key and the address shown under **Account**; `./keygen.sh you@example.com` makes a key from the command line.
+See [Connect an AI agent](agents.md). You need a key and the address shown under **Setup**; `./keygen.sh you@example.com` makes a key from the command line.
 
 ## The calls
 

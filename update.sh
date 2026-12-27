@@ -2,13 +2,13 @@
 # Brings in the newest version of the CRM from GitHub and restarts on it.
 #   ./update.sh               update now
 #   ./update.sh checker on    look for newer versions in the background, and carry
-#                             out an update pressed under Account (Linux, systemd)
+#                             out an update pressed under Setup (Linux, systemd)
 #   ./update.sh checker off   stop that
 # An update saves a copy of all data first. The old version keeps running while
 # the new one is built. If the new one does not build, or does not start, the old
 # program is put back; the data is left as it is, and the saved copy is named.
 # The checker only looks, and waits for a press, unless the owner has let the CRM
-# update itself under Account.
+# update itself under Setup.
 set -euo pipefail
 cd "$(dirname "$0")"
 here=$PWD
@@ -82,7 +82,7 @@ update() {
 
 # --- the checker ---------------------------------------------------------------
 # tick is what the checker runs once a minute. It tells the CRM it is there,
-# looks on GitHub now and then, and does what the owner pressed under Account.
+# looks on GitHub now and then, and does what the owner pressed under Setup.
 # It never updates unless asked, by a press or by the switch there.
 
 crm() { docker compose exec -T crm /qcore "$@" -datadir /data 2>/dev/null; }
@@ -176,7 +176,7 @@ EOF
       "${ctl[@]}" start "$name.service" >/dev/null 2>&1 || true
       # Without this a checker that is not root's stops when its owner logs out.
       [ "$(id -u)" = 0 ] || loginctl enable-linger "$(id -un)" >/dev/null 2>&1 || true
-      echo "The update checker is on. Account shows when a newer version exists, with a button to bring it in."
+      echo "The update checker is on. Setup shows when a newer version exists, with a button to bring it in."
       echo "Turn it off with: ./update.sh checker off"
       ;;
     off)

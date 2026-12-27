@@ -1,5 +1,5 @@
 // Package questions passes a question or a feature request that a signed-in
-// person wrote under Account on to the makers of Quantico Core, who get it as
+// person wrote under Setup on to the makers of Quantico Core, who get it as
 // an email they can reply to. The CRM keeps no copy.
 package questions
 
@@ -31,7 +31,7 @@ type service struct {
 	limiter *platform.Limiter
 }
 
-// Module adds the calls behind the Help section of the Account screen. address
+// Module adds the calls behind the Help section of the Setup screen. address
 // comes from collector.Address; with "" the section is gone and nothing can be sent.
 func Module(address string) platform.Module {
 	return func(app *platform.App) {

@@ -9,7 +9,7 @@ If you run your own copy of the CRM you do not need this folder. To send your fo
 | Post to | Fields | Sent by |
 |---|---|---|
 | `/` | `email` | The CRM, when someone presses **Sign up** for release emails |
-| `/question` | `kind` (`question` or `feature`), `message`, `email`, `version` | The CRM, when someone sends the form under **Account > Help** |
+| `/question` | `kind` (`question` or `feature`), `message`, `email`, `version` | The CRM, when someone sends the form under **Setup > Help** |
 | `/reset` | `email`, `code` (eight digits) | The CRM, when someone asks for a code under **Forgot password?** |
 
 It answers 204 when Cloudflare accepted the email for sending, and an error otherwise. The email of a question has the person's address as its reply address, so **Reply** answers them.

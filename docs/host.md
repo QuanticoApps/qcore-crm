@@ -27,7 +27,7 @@ Data lives in a Docker volume and stays across restarts and updates.
 ./update.sh                          # brings in the newest version; saves a copy first
 ```
 
-**Account** shows the version number at the very top. Its **Updates** group shows which change that is and, when a newer one is on GitHub, an **Update** button. The **Account** button in the top bar then says **Update Ready**. Nothing updates by itself unless you say so: each update is pressed there, or run as `./update.sh` on the server. Only the owner signed in with the password can press it; a key cannot.
+**Setup** shows the version number at the very top. Its **Updates** group shows which change that is and, when a newer one is on GitHub, an **Update** button. The **Setup** button in the top bar then says **Update Ready**. Nothing updates by itself unless you say so: each update is pressed there, or run as `./update.sh` on the server. Only the owner signed in with the password can press it; a key cannot.
 
 To have the CRM update itself, tick **Update by itself when a newer version is out** in the same section. It is off at first. It does what a press does, a copy of the data included. A version that fails is not tried again by itself.
 
@@ -58,7 +58,7 @@ At the first sign-in, and every third one after, the CRM asks for an email addre
 
 ## Questions to the makers
 
-**Account** has a **Help** group with a form to ask a question or request a feature. When someone presses **Send**, your server posts four form fields to `https://hello.quanticocrm.com/question`: `kind`, `message`, `email` (where the answer goes) and `version` (the version number of the CRM, and the id of the change it was built from). That program emails them to the makers of Quantico Core. Nothing else is sent, and the CRM keeps no copy.
+**Setup** has a **Help** group with a form to ask a question or request a feature. When someone presses **Send**, your server posts four form fields to `https://hello.quanticocrm.com/question`: `kind`, `message`, `email` (where the answer goes) and `version` (the version number of the CRM, and the id of the change it was built from). That program emails them to the makers of Quantico Core. Nothing else is sent, and the CRM keeps no copy.
 
 - **Turn it off**: put `QCORE_QUESTIONS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable. An empty value does the same.
 - **Send them somewhere else**: set it to a web address that takes those fields and answers with a 2xx status when it kept them.

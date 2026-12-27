@@ -225,7 +225,7 @@ func (r *railway) update(now time.Time) error {
 	r.updating.Lock()
 	defer r.updating.Unlock()
 	if r.deployer == nil {
-		return errors.New("the CRM has no Railway token; see the Update section under Account")
+		return errors.New("the CRM has no Railway token; see the Update section under Setup")
 	}
 	if r.current().Asked != "" {
 		return nil

@@ -17,7 +17,7 @@ scripts/verify.sh
 
 ## Raise the version number
 
-People tell us the number at the top of **Account** when they ask for help, so it must name one version only. Every change to the program raises it by one.
+People tell us the number at the top of **Setup** when they ask for help, so it must name one version only. Every change to the program raises it by one.
 
 Add a line at the top of `internal/modules/version/versions.txt`: the next number, a space, and what changed in a few words. The number is built into the program, so it is right on every kind of install.
 

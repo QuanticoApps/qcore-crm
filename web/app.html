@@ -187,7 +187,7 @@
     <span id="status"></span>
     <span class="records"><button id="refresh" title="Fetch this list again without reloading the page (Alt+R)">Refresh</button>
       <button id="prev">‹</button> <span id="pageno"></span> <button id="next">›</button></span>
-    <button id="accountbtn">Account<span id="updateready" hidden>
+    <button id="accountbtn">Setup<span id="updateready" hidden>
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M8 11.5v-7M5 7.5l3-3 3 3"/></svg>
       Update Ready</span></button>
     <button id="signout">Sign out</button>
@@ -1187,7 +1187,7 @@ function grip(f) {
 // drawColumns lists the columns showing, each with what can be done to it: drag it to another place,
 // hide it (it stays a field), or delete it (a field you added stops being a field of the tab;
 // its values on every row are erased for good, so the word is Delete).
-const FIELD_GOES = "Delete this field and its values on every row for good? This cannot be undone. Export all data under Account first if you want a copy.";
+const FIELD_GOES = "Delete this field and its values on every row for good? This cannot be undone. Export all data under Setup first if you want a copy.";
 function drawColumns() {
   const all = $("allcols").checked;
   panel("columns", "Columns · " + tabLabel(),
@@ -1364,7 +1364,7 @@ function copyRow(id, text) {
 }
 
 // releaseForm is where a person signs up for release emails, in the pop-up and
-// under Account. Nothing is sent until Sign up is pressed. done is given what
+// under Setup. Nothing is sent until Sign up is pressed. done is given what
 // the server then holds, only once the list has confirmed the address.
 function releaseForm(v, other, done) {
   const email = el("input", { type:"email", id:"releaseemail", autocomplete:"email", value:v.suggest });
@@ -1459,7 +1459,7 @@ async function exportAll() {
 }
 
 // readVersion asks which version runs and whether a newer one is waiting, and
-// shows or clears Update Ready on the Account button to match. It shows only
+// shows or clears Update Ready on the Setup button to match. It shows only
 // when the Update section below offers the newer version too.
 const updateReady = v => (v.checker || v.railway) && !v.asked && v.newer;
 async function readVersion() {
@@ -1668,7 +1668,7 @@ async function drawAccount(made) {
     el("div", { className:"head" }, el("h3", { textContent:title }), button), ...children.filter(Boolean));
   const own = state.objects.filter(o => o.is_custom);
   const notices = updateNotices(version);
-  panel("account", "Account",
+  panel("account", "Setup",
     el("p", { id:"versionnumber", textContent:"Version " + version.number }),
     group("objects", "Objects", true, [], el("section", {},
       el("p", { textContent:"Make your own object, such as Projects. It gets its own tab along the top." }),

@@ -4,7 +4,7 @@ The CRM speaks the [Model Context Protocol](https://modelcontextprotocol.io) ove
 
 ## 1. Make a key
 
-On the screens: **Account**, then **Keys and AI assistants**, then **+ New key**. Or on the computer that runs the CRM:
+On the screens: **Setup**, then **Keys and AI assistants**, then **+ New key**. Or on the computer that runs the CRM:
 
 ```sh
 ./keygen.sh you@example.com "my agent"
@@ -12,7 +12,7 @@ On the screens: **Account**, then **Keys and AI assistants**, then **+ New key**
 
 It prints the key once, and the end of the address.
 
-A key gives full access to your data, including deleting rows. Remove it under **Account** to cut an agent off.
+A key gives full access to your data, including deleting rows. Remove it under **Setup** to cut an agent off.
 
 ## 2a. Local CRM, local agent
 

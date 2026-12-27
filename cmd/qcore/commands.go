@@ -60,7 +60,7 @@ func createAccount(args []string) {
 		answer, _ := io.ReadAll(response.Body)
 		log.Fatal(strings.TrimSpace(string(answer)))
 	}
-	fmt.Printf("Account made.\nTemporary password: %s\nSign in with it, then change it under Account.\n", password)
+	fmt.Printf("Account made.\nTemporary password: %s\nSign in with it, then change it under Setup.\n", password)
 }
 
 func resetPassword(args []string) {
@@ -69,9 +69,9 @@ func resetPassword(args []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("Temporary password: %s\nSign in with it, then change it under Account.\n", password)
+	fmt.Printf("Temporary password: %s\nSign in with it, then change it under Setup.\n", password)
 	if keys > 0 {
-		fmt.Printf("%d key(s) still work. If someone else may have had your password, remove them under Account.\n", keys)
+		fmt.Printf("%d key(s) still work. If someone else may have had your password, remove them under Setup.\n", keys)
 	}
 }
 
@@ -88,7 +88,7 @@ func keygen(args []string) {
 	fmt.Fprintf(os.Stdout, "Key (shown once): %s\nAI assistant address: <your CRM address>/v1/t/%s/mcp\n", key, organisation)
 }
 
-// updateWanted prints what the owner asked for under Account: "update", "look" or nothing.
+// updateWanted prints what the owner asked for under Setup: "update", "look" or nothing.
 // update.sh on the computer that runs the server reads it once a minute.
 func updateWanted(args []string) {
 	dataDir, _ := parse(args, "update-wanted [-datadir dir]", 0, 0)
