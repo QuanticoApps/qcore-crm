@@ -63,6 +63,8 @@
   tr.draft td { background:#fffbe6; }
   tr.draft td.act button.primary { padding:3px 12px; } /* so the new row is no taller than the others */
   td > input[type=date] { height:29px; padding-top:0; padding-bottom:0; } /* a date made its row taller too */
+  .timed { display:flex; align-items:center; padding-right:8px; color:#667; }
+  .timed input { height:29px; border:0; border-radius:0; background:transparent; color:var(--ink); }
   /* A note stays one line in its row. Its whole text shows in #peek while the pointer is on it,
      and .noteedit is the large box it is edited in. Both float over the sheet and move nothing. */
   .note { cursor:text; }
@@ -118,6 +120,7 @@
   #panel .notice { margin-left:8px; color:var(--accent); font-size:12px; white-space:nowrap; }
   #panel .notice.bad, #panel .group:not([open]):has(#releaseerror:not(:empty)) > summary::after { color:#b42318; }
   #panel .group:not([open]):has(#releaseerror:not(:empty)) > summary::after { content:"Not signed up"; margin-left:8px; font-size:12px; }
+  #timezone { max-width:100%; }
   #panel .head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .copyrow { display:flex; align-items:center; gap:8px; margin:8px 0; }
   #panel .copyrow code { flex:1; min-width:0; padding:6px 8px; word-break:break-all; }
@@ -210,7 +213,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const store = { get: k => localStorage.getItem("crm." + k), set: (k, v) => localStorage.setItem("crm." + k, v) };
-const state = { skipped:0, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{} };
+const state = { skipped:0, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{}, zone:"America/New_York" };
 
 // The columns shown until "All columns" is ticked.
 const SHORT = {
@@ -225,11 +228,43 @@ const STAMPS = [
   { name:"updated_at", label:"Last modified", type:"date", stamp:true },
   { name:"updated_by", label:"Last modified by", type:"varchar", stamp:true },
 ];
-// stampText is how one of them reads in a cell: a date as "Dec 23, 2026, 7:14 PM".
-function stampText(name, value) {
-  if (!value || name === "updated_by") return value || "";
+// Every time is stored and sent in UTC, and shown in the time zone chosen under Setup (state.zone), whatever
+// zone this computer is in. A day alone, such as a due date, has no zone and is never put through these.
+const DAY = { year:"numeric", month:"short", day:"numeric" }, CLOCK = { hour:"numeric", minute:"2-digit", timeZoneName:"short" };
+const inZone = (value, parts) => {
   const at = new Date(value);
-  return isNaN(at) ? value : at.toLocaleString([], { dateStyle:"medium", timeStyle:"short" });
+  return isNaN(at) ? value : at.toLocaleString([], { ...parts, timeZone:state.zone });
+};
+const showTime = value => inZone(value, { ...DAY, ...CLOCK }); // "Dec 23, 2026, 7:14 PM EST"
+const showDay = value => inZone(value, DAY);
+// zoneWord is the short name of the zone at that moment, such as EST, or EDT in summer.
+const zoneWord = value => new Intl.DateTimeFormat([], { timeZone:state.zone, timeZoneName:"short" })
+  .formatToParts(new Date(value)).find(p => p.type === "timeZoneName").value;
+// clockText is a stored time as a date-and-time box holds it, "2026-12-23T19:14", in the chosen zone.
+function clockText(value) {
+  const part = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone:state.zone, hourCycle:"h23", year:"numeric",
+    month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit" }).formatToParts(new Date(value)).map(p => [p.type, p.value]));
+  return part.year.padStart(4, "0") + "-" + part.month + "-" + part.day + "T" + part.hour + ":" + part.minute;
+}
+// fromClock is the other way: the UTC time to store for what a box holds. The zone's distance from UTC is taken
+// a day before and a day after, as the clocks may change that day. A time that happens twice means the first,
+// and one that the change skips comes out an hour later.
+function fromClock(text) {
+  const wall = Date.parse(text + "Z"), day = 86400000;
+  if (isNaN(wall)) throw new Error("Give a date and a time.");
+  const tries = [wall - day, wall + day].map(near => wall - (Date.parse(clockText(near) + "Z") - near));
+  const at = tries.find(t => clockText(t) === text) ?? tries[0];
+  return new Date(at).toISOString().replace(".000Z", "Z");
+}
+// stampText is how one of the STAMPS reads in a cell.
+const stampText = (name, value) => !value || name === "updated_by" ? value || "" : showTime(value);
+// useZone puts the times already on the screen in another zone where they stand, so nothing half typed is lost.
+function useZone(zone) {
+  if (zone === state.zone) return;
+  state.zone = zone;
+  state.records.forEach((record, i) => restamp(i, record));
+  document.querySelectorAll("#sheet .timed").forEach(cell => cell.show());
+  if (state.tab === "~gmail" && !document.querySelector("#gmail .keys")) guard(() => drawGmail())();
 }
 // restamp shows a row's new "Last modified" after one of its cells is saved.
 function restamp(i, record) {
@@ -453,6 +488,7 @@ $("signout").onclick = async () => {
 async function start() {
   const me = await call("GET", "/v1/auth/me");
   state.tenant = me.org_id;
+  state.zone = me.time_zone;
   await api("POST", "/setup/crm");
   $("auth").hidden = true;
   $("reset").hidden = true;
@@ -585,7 +621,7 @@ async function refresh() {
   $("addrow").textContent = "Add " + object.label;
   drawTabs();
   redrawPanel();
-  say($("status").textContent + " · refreshed " + new Date().toLocaleTimeString([], { hour:"numeric", minute:"2-digit" }));
+  say($("status").textContent + " · refreshed " + inZone(new Date(), CLOCK));
 }
 
 // --- grid -------------------------------------------------------------------
@@ -740,6 +776,7 @@ function editor(field, value, name, commit) {
   if (field.type === "date") {
     return el("input", { type:"date", value: value ?? "", onchange: e => commit(e.target.value || null) });
   }
+  if (field.type === "datetime") return timed(value, commit);
   if (field.type === "link") {
     if (!state.objects.some(o => o.name === field.link_entity)) return el("span", { className:"cell", textContent: name || value || "" });
     const cell = el("button", { type:"button", className:"link cell", textContent: name || value || "—" });
@@ -752,6 +789,23 @@ function editor(field, value, name, commit) {
   }
   if (field.type === "text" || /\n/.test(value ?? "")) return note(field, value ?? "", commit);
   return field.type === "url" || field.type === "varchar" ? web(field, value, commit) : typed(field, value, commit);
+}
+// timed is a cell for a date with a time, typed and shown in the chosen zone, which is named beside it.
+// It saves when it is left: a browser reports every key typed into the year as a change.
+function timed(value, commit) {
+  const box = el("input", { type:"datetime-local" }), zone = el("small");
+  const cell = el("span", { className:"timed" }, box, zone);
+  cell.show = () => { box.value = value ? clockText(value) : ""; zone.textContent = zoneWord(value || Date.now()); };
+  cell.show();
+  box.onkeydown = e => { if (e.key === "Enter") box.blur(); };
+  box.onblur = () => {
+    if (box.validity.badInput) return cell.show(); // half a date is not a time
+    if (box.value === (value ? clockText(value) : "")) return;
+    value = box.value ? fromClock(box.value) : null;
+    cell.show();
+    commit(value);
+  };
+  return cell;
 }
 // typed is a cell that is typed in where it sits.
 function typed(field, value, commit) {
@@ -973,6 +1027,7 @@ $("filterbtn").onclick = () => {
     if (f.type === "enum" && f.options) value = options([["", "(empty)"], ...f.options.map(o => [o, o])], f.options[0]);
     else if (f.type === "bool") value = options([["true", "Yes"], ["false", "No"]]);
     else if (f.type === "date") value = el("input", { type:"date" });
+    else if (f.type === "datetime") value = el("input", { type:"datetime-local" });
     else if (f.type === "link") value = null;
     else value = el("input", { placeholder: NUMBERS.includes(f.type) ? "A number" : "Text it contains; leave empty for rows without one" });
     if (value) value.id = "filtervalue";
@@ -987,6 +1042,10 @@ $("filterbtn").onclick = () => {
     const f = fields.find(x => x.name === which.value);
     if (f.type === "link") throw new Error("Press the button above to choose the " + f.label.toLowerCase() + ".");
     const text = value.tagName === "SELECT" ? value.selectedOptions[0].textContent : value.value.trim();
+    if (f.type === "datetime" && text) {
+      const at = fromClock(text);
+      return setFilter(f.name, at, f.label + ": " + showTime(at));
+    }
     await setFilter(f.name, value.value.trim(), f.label + ": " + (text || "(empty)"));
   }, "Filter");
 };
@@ -1512,7 +1571,7 @@ function autoSwitch(v, can, note) {
 // (update.sh), within a minute of the press; without a press only when the
 // owner has let the CRM update itself.
 function updateSection(v) {
-  const when = text => new Date(text).toLocaleString();
+  const when = showTime;
   const send = what => async () => { await call("POST", "/v1/update", { what }); await drawAccount(); };
   const check = el("button", { id:"checknow", textContent:"Check now" });
   check.onclick = guard(async () => {
@@ -1736,6 +1795,8 @@ function group(id, title, open, notices, ...children) {
 async function drawAccount(made) {
   const { keys } = await call("GET", "/v1/auth/keys");
   const signout = await call("GET", "/v1/auth/signout-time");
+  const zones = await call("GET", "/v1/auth/time-zone");
+  useZone(zones.zone); // it may have been changed in another browser
   const version = await readVersion();
   const releases = await call("GET", "/v1/release-emails");
   const questions = await call("GET", "/v1/questions");
@@ -1745,8 +1806,17 @@ async function drawAccount(made) {
     await call("POST", "/v1/auth/signout-time", { minutes:Number(signoutTime.value) });
     say("Sign-out time saved");
   });
+  const zone = el("select", { id:"timezone", ariaLabel:"Time zone" },
+    ...zones.choices.map(c => el("option", { value:c.zone, textContent:c.label, selected:c.zone === zones.zone })));
+  zone.onchange = guard(async () => {
+    try { await call("POST", "/v1/auth/time-zone", { zone:zone.value }); }
+    catch (error) { zone.value = state.zone; throw error; }
+    await drawAccount(made); // the times in this panel follow, and a key just made stays on show
+    $("timezone").focus();
+    say("Time zone saved");
+  });
   const address = location.origin + "/v1/t/" + state.tenant + "/mcp";
-  const when = text => new Date(text).toLocaleDateString();
+  const when = showDay;
   const section = (title, button, ...children) => el("section", {},
     el("div", { className:"head" }, el("h3", { textContent:title }), button), ...children.filter(Boolean));
   const own = state.objects.filter(o => o.is_custom);
@@ -1770,6 +1840,12 @@ async function drawAccount(made) {
             await drawAccount();
           }))),
         !own.length && el("p", { textContent:"None yet. The objects you make are listed here." })))),
+    group("zone", "Time zone", false, [el("span", { className:"notice", textContent:zone.selectedOptions[0].textContent })],
+      el("section", {}, zone,
+        el("p", {}, "Times on the screens are shown in this zone, and times you type are read in it. It is now ",
+          el("strong", { id:"zonenow", textContent:showTime(Date.now()) }), "."),
+        el("p", { textContent:"A due date is a day with no time, so it is the same day in every zone. This choice is for your account, on every device. " +
+          "The export, and programs that use a key, get times in UTC." }))),
     group("signin", "Your sign-in", false, [],
       section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),
         el("p", { textContent:"The password you sign in with." })),
@@ -1820,7 +1896,7 @@ async function showEmails(record) {
     ...mail.map(m => el("article", {},
       el("strong", { textContent: m.fields.subject || "(no subject)" }), el("br"),
       el("small", { textContent: m.fields.from + " → " + [].concat(m.fields.to || []).join(", ") }), el("br"),
-      el("small", { textContent: new Date(m.fields.at).toLocaleString() }),
+      el("small", { textContent: showTime(m.fields.at) }),
       el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }))),
     ...(mail.length ? [] : [el("p", { textContent:"No emails yet." })]));
 }
@@ -1830,7 +1906,7 @@ async function showEmails(record) {
 // gapText says what became of the email that arrived during a long stop.
 function gapText(gap) {
   const found = gap.found.toLocaleString() + (gap.found === 1 ? " email" : " emails");
-  return "The sync was stopped for a long time, from " + new Date(gap.since).toLocaleString() + ". " +
+  return "The sync was stopped for a long time, from " + showTime(gap.since) + ". " +
     (gap.left ? "Catching up: " + (gap.found - gap.left).toLocaleString() + " of " + found + " from then on read so far."
       : gap.found ? "It has caught up: " + found + " from then on " + (gap.found === 1 ? "was" : "were") + " read."
       : "No email had arrived.");
@@ -1838,7 +1914,7 @@ function gapText(gap) {
 // olderText says how far a mailbox's older email has got.
 function olderText(o) {
   if (!o) return "Only new email is copied. To add what came before, choose how far back:";
-  const reach = o.since ? "since " + new Date(o.since).toLocaleDateString() : "of any age";
+  const reach = o.since ? "since " + showDay(o.since) : "of any age";
   const counts = o.seen.toLocaleString() + " looked at, " + o.filed.toLocaleString() + " filed";
   if (o.state === "running") return "Bringing in older email " + reach + ": " + counts + " so far. " +
     (o.error ? "Waiting: " + o.error + ". It carries on by itself." : "It works in the background, about 7,000 emails an hour.");
@@ -1910,7 +1986,7 @@ async function drawGmail(changeKeys) {
       el("strong", { textContent:c.email }),
       el("div", { textContent: c.reconnect ? c.reconnect : c.needs_reconnect ? "Google access was withdrawn. Connect it again."
         : source.last_error ? "Last check failed: " + source.last_error
-        : source.last_synced_at ? "Last checked " + new Date(source.last_synced_at).toLocaleString() : "Not checked yet" }),
+        : source.last_synced_at ? "Last checked " + showTime(source.last_synced_at) : "Not checked yet" }),
       source.gap && el("div", { textContent:gapText(source.gap) }),
       box2("auto_add_email", "Add new people after you reply to them"),
       box2("store_body", "Keep the full text of emails"),
