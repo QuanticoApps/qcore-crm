@@ -77,7 +77,7 @@ Three forms reach us, each only when you fill it in and send it. You can turn of
 
 ## Help
 
-- A question, or a feature you miss? Press **Account**, then **Ask a question or request a feature**.
+- A question, or a feature you miss? Press **Account**, then **Help**, then **Ask a question or request a feature**.
 - Something broken or missing? [Open an issue](https://github.com/QuanticoApps/qcore-crm/issues).
 - All the guides are in [docs](docs).
 

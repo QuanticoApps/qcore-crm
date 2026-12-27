@@ -36,7 +36,7 @@ A sign-in token lasts while you keep using it: 30 minutes idle, 24 hours at most
 
 ## Keys for programs
 
-Under **Account**, choose **+ New key**. The key is shown once. Use it in place of the sign-in token:
+Under **Account > Keys and AI assistants**, choose **+ New key**. The key is shown once. Use it in place of the sign-in token:
 
 ```sh
 curl -s -H "Authorization: Bearer $KEY" $ORG/data/contacts/records

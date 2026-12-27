@@ -4,7 +4,7 @@ The CRM speaks the [Model Context Protocol](https://modelcontextprotocol.io) ove
 
 ## 1. Make a key
 
-On the screens: **Account**, then **+ New key**. Or on the computer that runs the CRM:
+On the screens: **Account**, then **Keys and AI assistants**, then **+ New key**. Or on the computer that runs the CRM:
 
 ```sh
 ./keygen.sh you@example.com "my agent"

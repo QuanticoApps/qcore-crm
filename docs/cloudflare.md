@@ -86,7 +86,7 @@ Open `https://crm.example.com`, sign in with your email and the temporary passwo
 
 ## Bring in a change
 
-When the CRM's code changes, open **Account** and press **Update**. Or, on the computer:
+When the CRM's code changes, open **Account**, then **Updates**, and press **Update**. Or, on the computer:
 
 ```sh
 ./update.sh

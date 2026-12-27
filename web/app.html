@@ -105,6 +105,19 @@
   #panel section .item { flex-wrap:wrap; justify-content:flex-end; }
   #panel section .item > div { min-width:55%; }
   #panel section .item:last-child { border-bottom:0; padding-bottom:0; }
+  /* A group of sections that folds. Its title can carry a notice, seen when it is shut too. */
+  #panel .group { margin-bottom:6px; }
+  #panel .group > summary { padding:9px 10px; border-radius:4px; background:var(--head); font-size:15px; font-weight:600; cursor:pointer; }
+  #panel .group > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #panel .group > section { padding:12px 10px; }
+  #panel .group > section:first-of-type { border-top:0; }
+  #panel .group > section > p:first-child { margin-top:0; }
+  #panel .group h3 { font-size:inherit; }
+  #panel .group .group { margin:10px 0 0; }
+  #panel .group .group > summary { padding:4px 0; background:none; font-size:inherit; }
+  #panel .notice { margin-left:8px; color:var(--accent); font-size:12px; white-space:nowrap; }
+  #panel .notice.bad, #panel .group:not([open]):has(#releaseerror:not(:empty)) > summary::after { color:#b42318; }
+  #panel .group:not([open]):has(#releaseerror:not(:empty)) > summary::after { content:"Not signed up"; margin-left:8px; font-size:12px; }
   #panel .head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
   #panel .copyrow { display:flex; align-items:center; gap:8px; margin:8px 0; }
   #panel .copyrow code { flex:1; min-width:0; padding:6px 8px; word-break:break-all; }
@@ -1448,10 +1461,19 @@ async function exportAll() {
 // readVersion asks which version runs and whether a newer one is waiting, and
 // shows or clears Update Ready on the Account button to match. It shows only
 // when the Update section below offers the newer version too.
+const updateReady = v => (v.checker || v.railway) && !v.asked && v.newer;
 async function readVersion() {
   const v = await call("GET", "/v1/version");
-  $("updateready").hidden = !((v.checker || v.railway) && !v.asked && v.newer);
+  $("updateready").hidden = !updateReady(v);
   return v;
+}
+// updateNotices is what the title of the Updates group says, so that it is seen
+// while the group is shut. A failed update is old news once the newest runs.
+function updateNotices(v) {
+  const notice = (text, bad) => el("span", { className:"notice" + (bad ? " bad" : ""), textContent:text });
+  return [v.asked === "update" && notice("Updating"), updateReady(v) && notice("Update Ready"),
+    !v.asked && v.result && !v.result.ok && (v.newer || !v.sure) && notice("Last update failed", true),
+    !v.asked && v.look_failed && notice("Could not look", true)].filter(Boolean);
 }
 // checkUpdate runs as lists load, at most once a minute. It is not on a timer:
 // a page left alone must not keep its sign-in alive. A failure changes nothing.
@@ -1593,7 +1615,7 @@ function railwayUpdate(v, when, lastLooked, check, send) {
     autoSwitch(v, v.can_update, "The CRM looks every six hours. Nobody may be watching when it updates, so set a daily copy in the service's Backups tab on Railway first."),
     el("p", { id:"updatehow" }, v.can_update ? "You can also update from your project on Railway. " : "Or update by hand, from your project on Railway. ", el("br"), ...byHand),
     el("p", { id:"updatesafety" }, el("small", { textContent:"No copy of your data is saved before an update on Railway. Make one first: in the service's Backups tab on Railway, " +
-      "where you can also set a daily one, or with Export all data above. The CRM is away for a short while during an update. If the newer version does not start, the CRM stays away until you put the old program back: " +
+      "where you can also set a daily one, or with Export all data, under Your data. The CRM is away for a short while during an update. If the newer version does not start, the CRM stays away until you put the old program back: " +
       "in the service's Deployments tab, click the three dots beside the last deployment that worked and choose Rollback. That puts back the program, not your data." })));
 }
 
@@ -1616,6 +1638,17 @@ function watchUpdate(was) {
   }, 3000);
 }
 
+// group is a part of the panel that folds. This browser remembers what the
+// person opened or shut; until then it starts as given.
+function group(id, title, open, notices, ...children) {
+  const saved = store.get("open." + id);
+  const box = el("details", { className:"group", id:"group-" + id, open: saved ? saved === "yes" : open },
+    el("summary", {}, title, ...notices.flatMap(n => [" ", n])), ...children);
+  // The click comes before the change, and the keyboard makes one too.
+  box.firstChild.onclick = () => store.set("open." + id, box.open ? "no" : "yes");
+  return box;
+}
+
 // made is the key just made, shown until the panel is next drawn.
 async function drawAccount(made) {
   const { keys } = await call("GET", "/v1/auth/keys");
@@ -1633,51 +1666,61 @@ async function drawAccount(made) {
   const when = text => new Date(text).toLocaleDateString();
   const section = (title, button, ...children) => el("section", {},
     el("div", { className:"head" }, el("h3", { textContent:title }), button), ...children.filter(Boolean));
+  const own = state.objects.filter(o => o.is_custom);
+  const notices = updateNotices(version);
   panel("account", "Account",
     el("p", { id:"versionnumber", textContent:"Version " + version.number }),
-    questions.on && section("Help", null,
-      el("p", { textContent:"Write to the makers of Quantico Core. The answer comes by email." }),
-      el("button", { id:"askmakers", textContent:"Ask a question or request a feature", onclick: () => askMakers(questions, version.number + (version.id ? ", id " + version.id : "")) })),
-    section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),
-      el("p", { textContent:"The password you sign in with." })),
-    section("Sign-out time", signoutTime,
-      el("p", { textContent:"How long the CRM may sit unused before it signs you out, on every device. " +
-        "Even in steady use you sign in again once a day, or once in the time chosen here when that is longer." }),
-      el("p", { textContent:"A longer time is handier, but anyone who gets to this browser in that time is in. " +
-        "Keep it short on a shared computer. Keys are not affected." })),
-    releases.on && section("Release emails", null,
-      ...(releases.email ? [releaseDone(releases)] : [el("div", { className:"stack" }, ...releaseForm(releases, null, () => drawAccount(made)))])),
-    section("Keys", el("button", { className:"primary", id:"newkey", textContent:"+ New key", onclick:newKey }),
-      el("p", { textContent:"A key lets a program or AI assistant read, change and delete your data. Give it only to ones you trust." }),
-      made && el("div", { className:"fresh" }, el("p", { textContent:"Copy this key now. It is not shown again." }), copyRow("newkeyvalue", made)),
-      ...keys.map(k => item(
-        el("div", {}, el("strong", { textContent:k.name }), el("br"),
-          el("small", { textContent:"ends " + k.hint + " · made " + when(k.created_at) + (k.last_used_at ? " · last used " + when(k.last_used_at) : " · never used") })),
-        sure("Remove", "Anything using this key stops working.", async () => {
-          await call("DELETE", "/v1/auth/keys/" + k.id);
-          await drawAccount();
-        }))),
-      !keys.length && el("p", { textContent:"No keys yet." })),
-    section("Connect an AI assistant", null,
-      el("p", { textContent:"Give the assistant this address and a key." }), copyRow("mcpaddress", address)),
-    section("Export", el("button", { id:"exportall", textContent:"Export all data", onclick:guard(exportAll) }),
-      el("p", { textContent:"Downloads one file with everything in this CRM: every object with its fields, rules and rows, " +
-        "and the emails filed on them. Passwords, keys and the Gmail connection are left out." })),
-    updateSection(version),
-    section("Objects", el("button", { id:"newtab", textContent:"New object", onclick:newObject }),
+    group("objects", "Objects", true, [], el("section", {},
       el("p", { textContent:"Make your own object, such as Projects. It gets its own tab along the top." }),
+      el("button", { id:"newtab", textContent:"New object", onclick:newObject }),
       // The objects the person made. Deleting one erases its rows for good, so its name must be typed.
-      ...state.objects.filter(o => o.is_custom).map(o => item(
-        el("div", {}, el("strong", { textContent:o.label_plural })),
-        sureTyped("Delete", o.label_plural, "Delete " + o.label_plural + " and all its rows for good? This cannot be undone. " +
-          "Use Export all data above first if you want a copy. Type " + o.label_plural + " to delete it.", async () => {
-          await api("DELETE", "/admin/objects/" + o.name);
-          forget(o.name);
-          await loadObjects();
-          if (state.tab === o.name) return openTab("accounts");
-          drawTabs();
-          await drawAccount();
-        })))));
+      group("own", "Your objects (" + own.length + ")", true, [],
+        ...own.map(o => item(
+          el("div", {}, el("strong", { textContent:o.label_plural })),
+          sureTyped("Delete", o.label_plural, "Delete " + o.label_plural + " and all its rows for good? This cannot be undone. " +
+            "Use Export all data, under Your data, first if you want a copy. Type " + o.label_plural + " to delete it.", async () => {
+            await api("DELETE", "/admin/objects/" + o.name);
+            forget(o.name);
+            await loadObjects();
+            if (state.tab === o.name) return openTab("accounts");
+            drawTabs();
+            await drawAccount();
+          }))),
+        !own.length && el("p", { textContent:"None yet. The objects you make are listed here." })))),
+    group("signin", "Your sign-in", false, [],
+      section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),
+        el("p", { textContent:"The password you sign in with." })),
+      section("Sign-out time", signoutTime,
+        el("p", { textContent:"How long the CRM may sit unused before it signs you out, on every device. " +
+          "Even in steady use you sign in again once a day, or once in the time chosen here when that is longer." }),
+        el("p", { textContent:"A longer time is handier, but anyone who gets to this browser in that time is in. " +
+          "Keep it short on a shared computer. Keys are not affected." }))),
+    group("keys", "Keys and AI assistants", false, [],
+      section("Keys", el("button", { className:"primary", id:"newkey", textContent:"+ New key", onclick:newKey }),
+        el("p", { textContent:"A key lets a program or AI assistant read, change and delete your data. Give it only to ones you trust." }),
+        made && el("div", { className:"fresh" }, el("p", { textContent:"Copy this key now. It is not shown again." }), copyRow("newkeyvalue", made)),
+        ...keys.map(k => item(
+          el("div", {}, el("strong", { textContent:k.name }), el("br"),
+            el("small", { textContent:"ends " + k.hint + " · made " + when(k.created_at) + (k.last_used_at ? " · last used " + when(k.last_used_at) : " · never used") })),
+          sure("Remove", "Anything using this key stops working.", async () => {
+            await call("DELETE", "/v1/auth/keys/" + k.id);
+            await drawAccount();
+          }))),
+        !keys.length && el("p", { textContent:"No keys yet." })),
+      section("Connect an AI assistant", null,
+        el("p", { textContent:"Give the assistant this address and a key." }), copyRow("mcpaddress", address))),
+    group("data", "Your data", false, [],
+      section("Export", el("button", { id:"exportall", textContent:"Export all data", onclick:guard(exportAll) }),
+        el("p", { textContent:"Downloads one file with everything in this CRM: every object with its fields, rules and rows, " +
+          "and the emails filed on them. Passwords, keys and the Gmail connection are left out." }))),
+    group("updates", "Updates", notices.length > 0, notices,
+      updateSection(version),
+      releases.on && section("Release emails", null,
+        ...(releases.email ? [releaseDone(releases)] : [el("div", { className:"stack" }, ...releaseForm(releases, null, () => drawAccount(made)))]))),
+    questions.on && group("help", "Help", false, [], el("section", {},
+      el("p", { textContent:"Write to the makers of Quantico Core. The answer comes by email." }),
+      el("button", { id:"askmakers", textContent:"Ask a question or request a feature", onclick: () => askMakers(questions, version.number + (version.id ? ", id " + version.id : "")) }))));
+  if (made) $("group-keys").open = true; // the key is shown only this once
 }
 
 $("accountbtn").onclick = guard(() => drawAccount());
