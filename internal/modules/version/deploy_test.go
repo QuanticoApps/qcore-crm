@@ -43,7 +43,7 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			say("Project Token not found")
 			return
 		}
-		fmt.Fprint(w, `{"data":{"projectToken":{"projectId":"p1"}}}`)
+		fmt.Fprint(w, `{"data":{"projectToken":{"projectId":"p1","environmentId":"e1"}}}`)
 	case strings.Contains(in.Query, "serviceInstanceDeployV2"):
 		if s.refuse != "" {
 			say(s.refuse)
@@ -51,6 +51,8 @@ func (s *standIn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		s.deployed = append(s.deployed, in.Variables["service"]+" "+in.Variables["environment"]+" "+in.Variables["sha"])
 		fmt.Fprint(w, `{"data":{"serviceInstanceDeployV2":"d2"}}`)
+	case strings.Contains(in.Query, "serviceInstance("):
+		fmt.Fprint(w, `{"data":{"serviceInstance":{"id":"i1"}}}`)
 	default:
 		fmt.Fprintf(w, `{"data":{"deployment":{"status":%q}}}`, s.status)
 	}

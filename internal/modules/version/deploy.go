@@ -15,7 +15,7 @@ import (
 )
 
 // On Railway an update is a new deploy, and the server can ask for one when the
-// owner has put a Railway token in a variable. The server that asks is stopped
+// owner has pasted a Railway token under Setup (key.go) or put one in a variable. The server that asks is stopped
 // when the newer one starts, so what was asked is kept in the data directory,
 // and the newer one says how it ended.
 //
@@ -37,18 +37,15 @@ const (
 
 // deployer asks Railway to deploy this service.
 type deployer struct {
-	url, token, service, environment string
+	url, token, project, service, environment string
 }
 
-// newDeployer returns nil when there is no token to ask with.
-func newDeployer(env func(string) string) *deployer {
-	d := &deployer{url: railwayAPI, token: strings.TrimSpace(env(tokenName)),
+// placeOf is where on Railway this server runs, with no token to ask with yet.
+func placeOf(env func(string) string) deployer {
+	d := deployer{url: railwayAPI, project: env("RAILWAY_PROJECT_ID"),
 		service: env("RAILWAY_SERVICE_ID"), environment: env("RAILWAY_ENVIRONMENT_ID")}
 	if url := env("QCORE_RAILWAY_API"); url != "" { // a stand-in, for the checks
 		d.url = url
-	}
-	if d.token == "" || d.service == "" || d.environment == "" {
-		return nil
 	}
 	return d
 }
@@ -224,8 +221,9 @@ func (r *railway) is(d deployed) bool {
 func (r *railway) update(now time.Time) error {
 	r.updating.Lock()
 	defer r.updating.Unlock()
-	if r.deployer == nil {
-		return errors.New("the CRM has no Railway token; see the Update section under Setup")
+	deployer := r.asker()
+	if deployer == nil {
+		return errors.New("the CRM has no Railway key; see the Update section under Setup")
 	}
 	if r.current().Asked != "" {
 		return nil
@@ -238,12 +236,12 @@ func (r *railway) update(now time.Time) error {
 		return errors.New("no newer version is known")
 	}
 	last := deployed{SHA: newest.SHA, Tree: newest.Commit.Tree.SHA, Title: newest.info().Title, At: now}
-	id, err := r.deployer.deploy(newest.SHA)
+	id, err := deployer.deploy(newest.SHA)
 	if err != nil {
 		if errors.As(err, new(refused)) {
 			message := "Not updated: Railway refused, and said: " + err.Error()
 			if strings.Contains(strings.ToLower(err.Error()), "authorized") {
-				message += ". The token may be deleted, or of a kind that may not deploy; docs/railway.md names the other kind."
+				message += ". The key may be deleted, or of a kind that may not start an update. More, below, says what to do."
 			}
 			r.end(last, false, now, message)
 		} else {
@@ -265,7 +263,7 @@ func (r *railway) follow() {
 		r.mu.Lock()
 		last := r.last
 		r.mu.Unlock()
-		status, err := r.deployer.statusOf(last.ID)
+		status, err := r.asker().statusOf(last.ID)
 		if !r.step(last, status, err, time.Now()) {
 			return
 		}
@@ -274,7 +272,7 @@ func (r *railway) follow() {
 
 func (d *deployer) statusOf(id string) (string, error) {
 	if d == nil {
-		return "", errors.New("the Railway token is gone")
+		return "", errors.New("the Railway key is gone")
 	}
 	return d.status(id)
 }

@@ -25,11 +25,13 @@ func FromEnv() Info {
 // Module adds the calls behind the Update section of the Setup screen.
 func Module(info Info, dataDir string) platform.Module {
 	host := newRailway(info, dataDir, os.Getenv)
-	if host != nil {
-		go host.resume()
-		go host.keepLooking()
-	}
 	return func(app *platform.App) {
+		if host != nil {
+			host.shared = app.Config.OpenSignup
+			host.keyRoutes(app)
+			go host.resume()
+			go host.keepLooking()
+		}
 		app.Route("GET", "/v1/version", platform.SignedIn, func(*platform.Request) (any, error) {
 			if host != nil {
 				return host.current(), nil

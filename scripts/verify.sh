@@ -44,15 +44,17 @@ serve() {
   curl -sf "$B/health" >/dev/null || fail "server did not start"
 }
 serve
-curl -sf "$B/" | grep -q '<title>CRM</title>' && echo "screens served"
-curl -sf "$B/" | grep -q 'id="accountbtn">Setup<' || fail "the button at the top right does not say Setup"
+# Kept in a file: grep -q stops reading at a match, and curl calls that a failure on a page this long.
+curl -sf -o "$WORK/page" "$B/" || fail "the screens are not served"
+grep -q '<title>CRM</title>' "$WORK/page" && echo "screens served"
+grep -q 'id="accountbtn">Setup<' "$WORK/page" || fail "the button at the top right does not say Setup"
 
 # The tab icon: the file itself, to a visitor who has not signed in, and named by the screens.
 curl -sf -D "$WORK/icon.head" -o "$WORK/icon" "$B/favicon.ico" && cmp -s web/favicon.ico "$WORK/icon" ||
   fail "/favicon.ico does not answer with the bytes of web/favicon.ico"
 grep -qi '^content-type: image/x-icon' "$WORK/icon.head" && grep -qi '^cache-control: public, max-age=86400' "$WORK/icon.head" ||
   fail "/favicon.ico is not sent as an icon the browser may keep"
-curl -sf "$B/" | grep -q '<link rel="icon" href="/favicon.ico">' || fail "the screens do not name their icon"
+grep -q '<link rel="icon" href="/favicon.ico">' "$WORK/page" || fail "the screens do not name their icon"
 echo "the tab icon is served without signing in"
 
 SESSION=$(curl -sf "$B/v1/auth/register" -d '{"email":"sam@ourco.com","password":"correct-horse-battery-9","org_name":"Demo"}')
@@ -415,6 +417,53 @@ sleep 1
 [ "$(wc -l <"$R/deploys")" = $((before + 1)) ] || fail "Railway was asked $(( $(wc -l <"$R/deploys") - before )) times by itself, not once"
 grep -rq rail-token "$R/log" "$R/data" && fail "the Railway token is in the log or the data folder"
 call "$RB/v1/version" | grep -q rail-token && fail "the Railway token came back"
+# The key pasted under Setup, on an install of its own: in use at once, kept across a start, and never given back.
+rm -r "$R/data" "$R/project-token"; mkdir "$R/data"; : >"$R/log"; echo BUILDING >"$R/status"
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API"
+AUTH="Authorization: Bearer $(curl -sf "$RB/v1/auth/login" -d "{\"email\":\"rail@ourco.com\",\"password\":\"$(sed -n 's/^Temporary password: //p' "$R/log")\"}" | json access_token)"
+told newer.title "The newer version"
+told railway_key.make_url "https://railway.com/project/p1/settings/tokens?environmentId=e1"
+told railway_key.open_url "https://railway.com/project/p1/service/s1?environmentId=e1"
+paste() { status "$RB/v1/update/key" -d "{\"key\":\"$1\"}"; }
+RAIL_KEY=$(call "$RB/v1/auth/keys" -d '{"name":"script"}' | json key)
+for method in POST DELETE; do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -X $method -H "Authorization: Bearer $RAIL_KEY" "$RB/v1/update/key" -d '{"key":"rail-token"}')" = 403 ] || fail "a program's key can change the Railway key"
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -X $method "$RB/v1/update/key" -d '{"key":"rail-token"}')" = 401 ] || fail "the Railway key can be changed without signing in"
+done
+[ "$(paste wrong-token)" = 400 ] && grep -q 'does not accept this key' "$WORK/body" || fail "a wrong Railway key was not refused: $(cat "$WORK/body")"
+[ "$(paste elsewhere-token)" = 400 ] && grep -q 'another project' "$WORK/body" || fail "a key of another project was not refused: $(cat "$WORK/body")"
+call "$RB/v1/version" | grep -c '"can_update":true' >/dev/null && fail "an update can be pressed without a Railway key"
+[ ! -e "$R/data/_update/railway-key.json" ] || fail "a refused Railway key was kept"
+touch "$R/project-token"
+[ "$(paste ' rail-token ')" = 200 ] || fail "a Railway key that works was refused: $(cat "$WORK/body")"
+told can_update True
+told railway_key.kind project
+told railway_key.ends oken
+[ "$(stat -c %a "$R/data/_update/railway-key.json" 2>/dev/null || stat -f %Lp "$R/data/_update/railway-key.json")" = 600 ] || fail "others on the server can read the Railway key"
+[ "$(paste wrong-token)" = 400 ] || fail "a wrong key replaced the Railway key"
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API"
+told can_update True
+told newer.title "The newer version"
+[ "$(press)" = 200 ] || fail "a press with the saved key was not taken"
+told asked update
+on_railway 2 RAILWAY_DEPLOYMENT_ID=d2 QCORE_RAILWAY_API="$API"
+sleep 20
+told result.message "Updated to: The newer version"
+call "$RB/v1/version" | grep -q rail-token && fail "the saved Railway key came back"
+RAIL_ORG="$RB/v1/t/$(call "$RB/v1/auth/me" | json org_id)"
+call "$RAIL_ORG/export" >"$R/export.json"
+grep -q '"objects"' "$R/export.json" || fail "no export on Railway"
+grep -q -e rail-token -e railway-key "$R/export.json" "$R/log" && fail "the saved Railway key is in the export or the log"
+on_railway 2 RAILWAY_DEPLOYMENT_ID=d2 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token
+told railway_key.variable True
+[ "$(paste rail-token)" = 409 ] || fail "a key was saved over the variable"
+on_railway 2 RAILWAY_DEPLOYMENT_ID=d2 QCORE_RAILWAY_API="$API"
+call "$RB/v1/update/auto" -d '{"on":true}' >/dev/null
+[ "$(status -X DELETE "$RB/v1/update/key")" = 200 ] || fail "the Railway key was not removed"
+call "$RB/v1/version" | grep -c '"can_update":true' >/dev/null && fail "an update can be pressed without a Railway key"
+told auto False
+grep -rq rail-token "$R/data" && fail "a removed Railway key is still in the data folder"
+echo "a Railway key pasted under Setup is checked, works at once and after a start, and is in no answer, log or export"
 echo "a press on Railway asks for the newest version, and success is told only by the newer version itself"
 echo "with the switch on, Railway is asked once for each version"
 

@@ -97,7 +97,7 @@ The CRM holds one account, and it is yours: **Create an account** on the sign-in
 
 Your data lives in the volume and stays across deploys and restarts. Deleting the volume, or the service with it, erases the data.
 
-Railway can save copies of a volume: open the service's **Backups** tab to make one or to set a daily, weekly or monthly schedule. **Setup**, then **Your data**, then **Export all data**, downloads everything as one file as well.
+Railway can save copies of a volume: open the service's **Backups** tab to make one or to set a daily, weekly or monthly schedule. **Setup**, then **Your data**, then **Export all data**, downloads everything as one file as well. If you saved a [Railway key](#update-from-inside-the-crm), the copies of the volume hold it, so keep them private.
 
 Run one copy of the service, which is how Railway starts it. Railway cannot share a volume between copies.
 
@@ -107,31 +107,36 @@ On Railway an update is a new deploy. Railway deploys by itself each time a chan
 
 - To choose when: in the service's **Settings**, turn the automatic deploys off. Then deploy by hand from the command palette with **Deploy Latest Commit**.
 - Installed with the button: by Railway's documentation it does not deploy by itself at each change. Railway shows in the project that an update is available, and you choose when to take it.
-- **Updates** under **Setup** shows which version runs, with the number that is also at the very top of **Setup**, and whether a newer one is out. With a Railway token it also has an **Update** button.
+- **Updates** under **Setup** shows which version runs, with the number that is also at the very top of **Setup**, and whether a newer one is out. Once you have pasted a key from Railway there, it also has an **Update** button.
 
 ### Update from inside the CRM
 
-Railway lets the CRM ask for a new deploy only with a token from your account. You add it once:
+Railway lets the CRM ask for a new deploy only with a key from your account, which Railway calls a *token*. You add it once:
 
-1. Open your project on Railway, then **Settings**, then **Tokens**. Make a token for the environment the CRM runs in (usually `production`) and copy it. This is a *project token*: it reaches only that environment.
-2. Click the CRM's box, open **Variables**, and add `QCORE_RAILWAY_TOKEN` with the token as its value.
-3. Select **Deploy** and wait until the CRM is back.
+1. In the CRM, open **Setup**, then **Updates**, and select **Get a key from Railway**. It opens the **Tokens** page in your project's settings on Railway.
+2. Type any name, choose the environment the CRM runs in (usually `production`), and press **Create**. Copy the token Railway shows. This is a *project token*: it reaches only that environment.
+3. Back in the CRM, paste it and press **Save**. The CRM asks Railway about it at once, and keeps it only if Railway knows it and it is for this project.
 
-Under **Setup**, **Updates** now shows an **Update** button whenever a newer version is out. Press it, and Railway builds that version while the CRM keeps running, then swaps over. The section says it worked only once the newer version runs. If Railway refuses, or the build fails, it says so in red and the CRM stays on its version.
+From then on **Updates** shows an **Update** button whenever a newer version is out. One press starts it: Railway builds that version while the CRM keeps running, then swaps over. The section says it worked only once the newer version runs. If Railway refuses, or the build fails, it says so in red and the CRM stays on its version.
 
-- **It says *Railway refused*, *Not Authorized*.** Railway's documentation says a project token can deploy, but some people report a refusal. Then make a *workspace token* on [your account's tokens page](https://railway.com/account/tokens), choosing your workspace, and use it as the value instead. It reaches every project in that workspace, so use it only if the first kind is refused.
+- **It says *Railway refused*, *Not Authorized*.** The check at **Save** cannot tell whether a key may start an update; only the first update can. Railway's documentation says a project token can deploy, but some people report a refusal. Then make a *workspace token* on [your account's tokens page](https://railway.com/account/tokens), choosing your workspace, and save it with **Replace**. It reaches every project in that workspace, so use it only if the first kind is refused. Never choose **No workspace**: that token reaches everything you have on Railway.
 - **It says a commit was not found.** The CRM asks for a version of the public repository. An install that follows your own copy on GitHub is updated by bringing the change into that copy.
-- **The token** is read from the variable each time the CRM starts. It is not kept in the data, and never shown on the screen or in the logs. Whoever has it can deploy in that environment. To take it back, delete it under **Settings > Tokens** and remove the variable.
+
+**Where the key is kept.** In a file of its own on the CRM's volume, which only the CRM's program reads. It is not scrambled, so whoever can read the volume can read the key, and Railway's backups of the volume hold it too. The CRM never shows it again, apart from its last 4 characters, and never writes it to the logs. **Export all data** leaves it out. Only you, signed in with your password, can save, replace or remove it; the keys you make for programs cannot.
+
+**If someone gets hold of it.** A project token lets them change what runs in that environment, and so reach the data the CRM keeps there. A workspace token lets them do that to every project in the workspace. Delete the token on Railway's **Tokens** page, which stops it at once, then make a new one and use **Replace**. **Remove** makes the CRM forget the key, but does not delete it on Railway, and turns off updates by themselves.
+
+**With a variable instead.** The CRM also takes the token from the variable `QCORE_RAILWAY_TOKEN`, under the service's **Variables**. It then wins over a key saved in **Setup**, stays out of the volume, and is changed on Railway only. The section says which one is in use.
 
 No copy of your data is saved first. Set a daily one in the service's **Backups** tab.
 
-To have the CRM update itself, tick **Update by itself when a newer version is out** in the same section. It is off at first, and needs the token. The CRM then asks for a newer version when it finds one, at any hour. A version that fails is not tried again by itself. If one does not start, the CRM stays away until you [put the old program back](#update-by-hand), so set the daily backup first.
+To have the CRM update itself, tick **Update by itself when a newer version is out** in the same section. It is off at first, and needs the key. The CRM then asks for a newer version when it finds one, at any hour. A version that fails is not tried again by itself. If one does not start, the CRM stays away until you [put the old program back](#update-by-hand), so set the daily backup first.
 
-The CRM uses Railway's [public API](https://docs.railway.com/integrations/api). This has been tried against a stand-in only, not on a real account.
+The CRM uses Railway's [public API](https://docs.railway.com/integrations/api). This has been tried against a stand-in only, not on a real account. The addresses of the two pages the buttons open are not in Railway's documentation, so they may change; the steps above name the way there.
 
 ### Update by hand
 
-To update an install made with the button:
+**Open this CRM on Railway**, in the **Updates** section, opens the CRM's own page there. To update an install made with the button:
 
 1. Save a copy of your data first; nothing does it for you. Use the service's **Backups** tab, or **Export all data** under **Setup > Your data**.
 2. Open the project on Railway. Railway checks for a newer version each time you open it, and shows a notice when there is one. Take the update from there.
