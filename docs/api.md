@@ -70,6 +70,8 @@ Paths below start with `/v1/t/{organisation}`.
 
 **Field types:** `varchar`, `text`, `int`, `float`, `currency`, `bool`, `date`, `datetime`, `email`, `phone`, `url`, `enum` (with `options`), `link` (with `link_entity`).
 
+**Times:** `created_at`, `updated_at` and the other times the API and the export give are in UTC (`2026-12-23T19:14:00Z`), whatever time zone is chosen under **Setup**. That choice changes the screens only. A `datetime` you send must name its zone, with `Z` or an offset such as `-05:00`. A `date` is a day with no zone.
+
 **Field settings:** `is_required`, `default_value`, `options`, `min_value`, `max_value`, `max_length`, `pattern`.
 
 **Rules:** `conditions` compare a field with `EQUALS`, `NOT_EQUALS`, `IN`, `NOT_IN` (these two take `values`), `IS_EMPTY`, `IS_NOT_EMPTY`, `GREATER_THAN`, `LESS_THAN`, `GREATER_EQUAL`, `LESS_EQUAL`, `CHANGED`, `CHANGED_TO`, `CHANGED_FROM`, `IS_TRUE`, `IS_FALSE`, `CONTAINS`, `STARTS_WITH` or `ENDS_WITH`. Join them with `condition_logic` `AND` or `OR`; no conditions means always. `actions` are `REQUIRE_VALUE`, `BLOCK_SAVE`, `LOCK_FIELDS` or `ENFORCE_VALUE` (with `field_name` and `value`). Turn one off with `"enabled": false`.

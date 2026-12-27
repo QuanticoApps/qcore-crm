@@ -115,6 +115,15 @@ NUMBER=$(sed -n '1s/ .*//p' internal/modules/version/versions.txt)
 [ "$(call "$B/v1/version" | json number)" = "$NUMBER" ] || fail "the version number is not $NUMBER"
 echo "version shown to the owner only"
 
+echo "== time zone =="
+[ "$(call "$B/v1/auth/me" | json time_zone)" = America/New_York ] || fail "the time zone does not start as Eastern"
+SEEN=$(call "$ORG/data/accounts/records?sort_by=name" | json records.0.fields.created_at)
+[ "$(call "$B/v1/auth/time-zone" -d '{"zone":"America/Los_Angeles"}' | json zone)" = America/Los_Angeles ] || fail "time zone not saved"
+[ "$(status "$B/v1/auth/time-zone" -d '{"zone":"Mars/Olympus"}')" = 400 ] || fail "a time zone that is not offered was taken"
+[ "$(call "$ORG/data/accounts/records?sort_by=name" | json records.0.fields.created_at)" = "$SEEN" ] || fail "the time zone changed a time the API gives"
+case "$SEEN" in *Z) ;; *) fail "a time the API gives is not in UTC: $SEEN" ;; esac
+echo "a time zone is chosen, and the API still answers in UTC"
+
 echo "== update: asked under Setup, done by the checker =="
 tool() { "$WORK/server" "$@" -datadir "$WORK/data"; }
 [ "$(call "$B/v1/version" | json checker)" = False ] || fail "a checker is seen before one ran"

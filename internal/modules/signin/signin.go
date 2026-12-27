@@ -63,7 +63,7 @@ type service struct {
 // Register adds the module to the app.
 func Register(app *platform.App) {
 	s := &service{app: app, limiter: platform.NewLimiter(time.Minute), codes: platform.NewLimiter(time.Hour)}
-	app.GlobalTables(append(schema, keySchema, idleSchema, resetSchema)...)
+	app.GlobalTables(append(schema, keySchema, idleSchema, resetSchema, zoneSchema)...)
 	app.Authenticate(s.authenticate)
 
 	route := func(method, path string, access platform.Access, handler platform.Handler) {
@@ -90,6 +90,8 @@ func Register(app *platform.App) {
 	route("DELETE", "keys/{id}", platform.SignedIn, bySession(s.deleteKey))
 	route("GET", "signout-time", platform.SignedIn, bySession(s.signoutTime))
 	route("POST", "signout-time", platform.SignedIn, bySession(s.setSignoutTime))
+	route("GET", "time-zone", platform.SignedIn, bySession(s.timeZone))
+	route("POST", "time-zone", platform.SignedIn, bySession(s.setTimeZone))
 }
 
 func (s *service) view(ctx context.Context, fn func(*sql.Tx) error) error {
@@ -452,9 +454,13 @@ func (s *service) logout(r *platform.Request) (any, error) {
 func (s *service) me(r *platform.Request) (any, error) {
 	ctx := r.Context()
 	var u user
+	var zone string
 	err := s.view(ctx, func(tx *sql.Tx) (err error) {
-		u, _, err = findUser(ctx, tx, "id", r.Principal.ID)
+		if u, _, err = findUser(ctx, tx, "id", r.Principal.ID); err != nil {
+			return err
+		}
+		zone, err = zoneFor(ctx, tx, r.Principal.ID)
 		return err
 	})
-	return map[string]any{"email": u.Email, "org_id": u.TenantID, "org_name": u.OrgName}, err
+	return map[string]any{"email": u.Email, "org_id": u.TenantID, "org_name": u.OrgName, "time_zone": zone}, err
 }
