@@ -1,1 +1,2 @@
+2 Show the CRM's icon in the browser tab
 1 Show the version number at the top of Account

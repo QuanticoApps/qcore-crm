@@ -148,6 +148,6 @@ func routes(app *platform.App, s *Syncer) {
 		}
 		return platform.Raw{Status: status, ContentType: "text/html; charset=utf-8",
 			Header: http.Header{"Referrer-Policy": {"no-referrer"}},
-			Body:   []byte("<!doctype html><meta charset=utf-8><title>Gmail</title><p>" + html.EscapeString(message) + `</p><p><a href="/">Back to the CRM</a></p>`)}, nil
+			Body:   []byte("<!doctype html><meta charset=utf-8><title>Gmail</title><link rel=icon href=/favicon.ico><p>" + html.EscapeString(message) + `</p><p><a href="/">Back to the CRM</a></p>`)}, nil
 	}))
 }
