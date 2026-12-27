@@ -21,6 +21,8 @@ print(v)' "$1"; }
 [ "$(grep -rhoE 'https://railway\.com/(deploy|template|new/template)/[^) ]+' README.md docs | sort -u | wc -l)" -le 1 ] ||
   fail "the README and docs/railway.md give different addresses for the Railway button"
 
+scripts/check-version.sh
+
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &
 PIDS+=($!)
@@ -95,6 +97,8 @@ keyed() { curl -sf -H "Authorization: Bearer $KEY" "$@"; }
 keyed "$ORG/data/c_projects/records" | grep -q Small && echo "a key reads rows"
 [ "$(call "$B/v1/version" | json title)" = "A change's title" ] || fail "version not shown"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/v1/version")" = 401 ] || fail "version shown without signing in"
+NUMBER=$(sed -n '1s/ .*//p' internal/modules/version/versions.txt)
+[ "$(call "$B/v1/version" | json number)" = "$NUMBER" ] || fail "the version number is not $NUMBER"
 echo "version shown to the owner only"
 
 echo "== update: asked under Account, done by the checker =="
@@ -381,6 +385,7 @@ told asked update
 sleep 20
 told result.message "Updated to: The newer version"
 told title "The newer version"
+told number "$NUMBER"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RAIL_KEY" "$RB/v1/update/auto" -d '{"on":true}')" = 403 ] || fail "a key turned the switch on, on Railway"
 # With the switch on, the older program asks by itself; not again after it failed.
 rm "$R/data/_update/railway.json"

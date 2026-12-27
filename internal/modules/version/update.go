@@ -149,6 +149,7 @@ func Report(dataDir string, lines io.Reader, now time.Time) error {
 // view is what the Account screen reads.
 type view struct {
 	Info
+	Number  int        `json:"number"`           // the version number, built in
 	Checker bool       `json:"checker"`          // the checker is running on the server
 	Asked   string     `json:"asked"`            // what is waiting to be done, if anything
 	Looked  *time.Time `json:"looked,omitempty"` // when GitHub was last looked at
@@ -166,7 +167,7 @@ type view struct {
 }
 
 func current(info Info, dataDir string, now time.Time) view {
-	out := view{Info: info, Asked: Wanted(dataDir), Auto: autoOn(dataDir)}
+	out := view{Info: info, Number: number, Asked: Wanted(dataDir), Auto: autoOn(dataDir)}
 	status, err := readStatus(dataDir)
 	if err != nil {
 		return out

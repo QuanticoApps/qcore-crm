@@ -60,7 +60,7 @@ func newRailway(info Info, dataDir string, env func(string) string) *railway {
 	if info.ID == "" && r.sha != "" {
 		info = Info{ID: short(r.sha), Title: firstLine(env("RAILWAY_GIT_COMMIT_MESSAGE"))}
 	}
-	r.seen = view{Info: info, Railway: true}
+	r.seen = view{Info: info, Number: number, Railway: true}
 	r.recall()
 	return r
 }
