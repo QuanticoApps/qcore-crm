@@ -9,4 +9,5 @@ They work like a spreadsheet: one tab per object along the top, click a cell to 
 - **Fields** lists that tab's fields. Make a new field, change a name, make one required, set choices or limits, or delete a field you added. Deleting a field erases its values on every row for good; hiding it under **Columns** keeps them.
 - **Rules** lists that tab's validation rules. A rule is checked on every save, for example *if Type is Customer, Phone must be filled in*.
 - **Account** changes your password, makes keys for programs, shows the address for AI assistants, and updates the CRM when a newer version is on GitHub.
+- **Account**, then **Ask a question or request a feature**, writes to the makers of Quantico Core. The answer comes by email. The form says what is sent.
 - **Account**, then **Export all data**, downloads one JSON file with everything in the CRM: every object with its fields, rules and rows, and the emails filed on them. Passwords, keys and the Gmail connection are never in it. A program can fetch the same file with a key: `GET /v1/t/<your CRM>/export`.

@@ -58,7 +58,7 @@ fi
 echo "Connect an AI agent: ./keygen.sh $email, then see docs/agents.md"
 
 # Looks for newer versions in the background, so Account can show an Update button.
-# It never updates by itself. Without systemd, updating is ./update.sh by hand.
+# It updates by itself only when the owner turns that on there. Without systemd, updating is ./update.sh by hand.
 if command -v systemctl >/dev/null 2>&1; then
   ./update.sh checker on || true
 else

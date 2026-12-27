@@ -68,10 +68,13 @@ Add objects, fields and rules on the screens. To go further, [change the code](d
 
 ## Usage reports
 
-There are none. The CRM sends us nothing about you or your data.
+There are none. The CRM never reports on you or your data.
+
+Two forms reach us, each only when you fill it in and send it: your email address for release emails, which the CRM asks for now and then, and a question under **Account**, which goes with your reply email and the version of the CRM. You can turn off [the first](docs/host.md#release-emails) and [the second](docs/host.md#questions-to-the-makers).
 
 ## Help
 
+- A question, or a feature you miss? Press **Account**, then **Ask a question or request a feature**.
 - Something broken or missing? [Open an issue](https://github.com/QuanticoApps/qcore-crm/issues).
 - All the guides are in [docs](docs).
 

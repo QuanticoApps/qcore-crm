@@ -18,7 +18,8 @@ import (
 // it. The two talk through a folder in the data directory: the server leaves
 // what the owner asked for in "request", and the checker (update.sh, once a
 // minute) leaves what it found in "status.json" with the update-report command.
-// A request can only say "update" or "look"; it carries nothing to run.
+// A request can only say "update" or "look"; it carries nothing to run. When the
+// owner lets the CRM update itself, Report leaves the request instead: see auto.go.
 
 const (
 	AskUpdate = "update" // bring in the newer version
@@ -42,9 +43,11 @@ type Status struct {
 	Seen   time.Time `json:"seen"`             // when the checker last ran
 	Looked time.Time `json:"looked"`           // when it last managed to look on GitHub
 	Newer  *Info     `json:"newer,omitempty"`  // the version waiting there, if any
+	Latest *Info     `json:"latest,omitempty"` // the newest there, when this copy has changes of its own
 	Result *Result   `json:"result,omitempty"` // how the last update ended
 	// LookFailed is when it last tried to look and could not; none once a look works.
 	LookFailed *time.Time `json:"look_failed,omitempty"`
+	Tried      string     `json:"tried,omitempty"` // the version whose update failed last
 }
 
 func folder(dataDir string) string { return filepath.Join(dataDir, "_update") }
@@ -83,6 +86,7 @@ func readStatus(dataDir string) (Status, error) {
 //	look=failed             it tried to look just now and could not
 //	newer=known             what follows is all that is waiting, going by the last look
 //	newer_id, newer_date, newer_title   the version waiting there; none means this is the newest
+//	latest_id, latest_date, latest_title   the newest there, when this copy has changes of its own
 //	result=ok or failed, message=...     how an update ended
 //	done=yes                what was asked for has been dealt with
 //
@@ -109,13 +113,19 @@ func Report(dataDir string, lines io.Reader, now time.Time) error {
 		status.LookFailed = &now
 	}
 	if said["looked"] != "" || said["newer"] != "" {
-		status.Newer = nil
+		status.Newer, status.Latest = nil, nil
 		if said["newer_id"] != "" {
 			status.Newer = &Info{ID: said["newer_id"], Date: said["newer_date"], Title: said["newer_title"]}
+		}
+		if said["latest_id"] != "" {
+			status.Latest = &Info{ID: said["latest_id"], Date: said["latest_date"], Title: said["latest_title"]}
 		}
 	}
 	if said["result"] != "" {
 		status.Result = &Result{OK: said["result"] == "ok", Message: said["message"], At: now}
+		if status.Tried = ""; !status.Result.OK && status.Newer != nil {
+			status.Tried = status.Newer.ID
+		}
 	}
 	if err := os.MkdirAll(folder(dataDir), 0o700); err != nil {
 		return err
@@ -133,7 +143,7 @@ func Report(dataDir string, lines io.Reader, now time.Time) error {
 			return err
 		}
 	}
-	return nil
+	return askByItself(dataDir, status)
 }
 
 // view is what the Account screen reads.
@@ -150,10 +160,13 @@ type view struct {
 	Railway    bool       `json:"railway,omitempty"`     // it runs on Railway, which does the updating
 	// Latest is the newest version on GitHub when this one is not in the list there.
 	Latest *Info `json:"latest,omitempty"`
+	// CanUpdate says the CRM on Railway holds a token to update itself with.
+	CanUpdate bool `json:"can_update,omitempty"`
+	Auto      bool `json:"auto"` // the CRM updates itself
 }
 
 func current(info Info, dataDir string, now time.Time) view {
-	out := view{Info: info, Asked: Wanted(dataDir)}
+	out := view{Info: info, Asked: Wanted(dataDir), Auto: autoOn(dataDir)}
 	status, err := readStatus(dataDir)
 	if err != nil {
 		return out
@@ -168,13 +181,14 @@ func current(info Info, dataDir string, now time.Time) view {
 	}
 	out.Result = status.Result
 	out.LookFailed = status.LookFailed
-	out.Sure = out.Checker && status.LookFailed == nil && now.Sub(status.Looked) < lookFresh
+	out.Latest = status.Latest
+	out.Sure = out.Checker && status.Latest == nil && status.LookFailed == nil && now.Sub(status.Looked) < lookFresh
 	return out
 }
 
-// request is the owner pressing Update or Look now. Only a person signed in
+// request is the owner pressing Update or Check now. Only a person signed in
 // with the password may: a key, and so a program or an AI assistant, may not.
-func request(info Info, dataDir string, onRailway bool) platform.Handler {
+func request(info Info, dataDir string, host *railway) platform.Handler {
 	return func(r *platform.Request) (any, error) {
 		if r.Principal.Key {
 			return nil, platform.Forbidden("sign in with your password to do this; a key cannot")
@@ -188,8 +202,16 @@ func request(info Info, dataDir string, onRailway bool) platform.Handler {
 		if in.What != AskUpdate && in.What != AskLook {
 			return nil, platform.BadRequest("ask for update or look")
 		}
-		if onRailway {
-			return nil, platform.Conflict("on Railway, update from your Railway project")
+		if host != nil && in.What == AskLook {
+			host.checkNow(time.Now())
+			host.updateByItself(time.Now())
+			return host.current(), nil
+		}
+		if host != nil {
+			if err := host.update(time.Now()); err != nil {
+				return nil, platform.Conflict("%v", err)
+			}
+			return host.current(), nil
 		}
 		now := time.Now()
 		if !current(info, dataDir, now).Checker {

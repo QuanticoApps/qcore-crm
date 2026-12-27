@@ -19,6 +19,7 @@ const (
 	publicVersions = "https://api.github.com/repos/QuanticoApps/qcore-crm/commits?sha=main&per_page=100"
 	lookEvery      = 6 * time.Hour
 	lookAgain      = 15 * time.Minute // after a look that failed
+	lookGap        = 10 * time.Second // a look asked for sooner than this after the last is not repeated
 )
 
 // tree is git's id for the files the server was built from. The Dockerfile
@@ -31,28 +32,48 @@ type railway struct {
 	tree string // content id of the files it was built from; may be empty
 	sha  string // the change Railway says it built; may be empty
 
-	mu   sync.Mutex
-	seen view
+	deployment string    // this deploy's id at Railway
+	dataDir    string    // where the last update asked for is noted
+	deployer   *deployer // nil without a Railway token
+	// The waits of the same names, which the tests shorten.
+	followEvery, settle time.Duration
+
+	looking  sync.Mutex // one look at a time
+	updating sync.Mutex // one press at a time
+	mu       sync.Mutex // guards what follows
+	seen     view
+	newest   listed   // the newest version at the last look that worked
+	last     deployed // the last update asked for
 }
 
 // newRailway returns nil when the server does not run on Railway.
-func newRailway(info Info, env func(string) string) *railway {
+func newRailway(info Info, dataDir string, env func(string) string) *railway {
 	if env("RAILWAY_PROJECT_ID") == "" {
 		return nil
 	}
-	r := &railway{url: publicVersions, tree: tree, sha: env("RAILWAY_GIT_COMMIT_SHA")}
+	r := &railway{url: publicVersions, tree: tree, sha: env("RAILWAY_GIT_COMMIT_SHA"),
+		deployment: env("RAILWAY_DEPLOYMENT_ID"), dataDir: dataDir, deployer: newDeployer(env), followEvery: followEvery, settle: settle}
+	if url := env("QCORE_VERSIONS_URL"); url != "" { // a stand-in, for the checks
+		r.url = url
+	}
 	// Railway names the change only when GitHub started the deploy.
 	if info.ID == "" && r.sha != "" {
 		info = Info{ID: short(r.sha), Title: firstLine(env("RAILWAY_GIT_COMMIT_MESSAGE"))}
 	}
 	r.seen = view{Info: info, Railway: true}
+	r.recall()
 	return r
 }
 
 func (r *railway) current() view {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.seen
+	out := r.seen
+	out.CanUpdate, out.Result, out.Auto = r.deployer != nil, r.last.Result, autoOn(r.dataDir)
+	if r.last.Going {
+		out.Asked, out.Result = AskUpdate, nil
+	}
+	return out
 }
 
 func (r *railway) keepLooking() {
@@ -62,13 +83,30 @@ func (r *railway) keepLooking() {
 			log.Printf("could not look for a newer version: %v", err)
 			wait = lookAgain
 		}
+		r.updateByItself(time.Now())
 		time.Sleep(wait)
+	}
+}
+
+// checkNow looks at once, for the owner who pressed Check now. A look that
+// failed is told in what current returns.
+func (r *railway) checkNow(now time.Time) {
+	seen := r.current()
+	for _, last := range []*time.Time{seen.Looked, seen.LookFailed} {
+		if last != nil && now.Sub(*last) < lookGap {
+			return
+		}
+	}
+	if err := r.look(now); err != nil {
+		log.Printf("could not look for a newer version: %v", err)
 	}
 }
 
 // look reads the list of versions, newest first. A failed look keeps what the
 // last one found.
 func (r *railway) look(now time.Time) error {
+	r.looking.Lock()
+	defer r.looking.Unlock()
 	list, err := readVersions(r.url)
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -78,6 +116,7 @@ func (r *railway) look(now time.Time) error {
 	}
 	r.seen.Looked, r.seen.LookFailed = &now, nil
 	r.seen.Newer, r.seen.Latest, r.seen.Sure = nil, nil, false
+	r.newest = list[0]
 	newest := list[0].info()
 	for i, version := range list {
 		if version.SHA != r.sha && (r.tree == "" || version.Commit.Tree.SHA != r.tree) {

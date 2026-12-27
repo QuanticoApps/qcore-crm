@@ -7,7 +7,8 @@
 # An update saves a copy of all data first. The old version keeps running while
 # the new one is built. If the new one does not build, or does not start, the old
 # program is put back; the data is left as it is, and the saved copy is named.
-# Nothing updates by itself: the checker only looks, and waits for a press.
+# The checker only looks, and waits for a press, unless the owner has let the CRM
+# update itself under Account.
 set -euo pipefail
 cd "$(dirname "$0")"
 here=$PWD
@@ -82,7 +83,7 @@ update() {
 # --- the checker ---------------------------------------------------------------
 # tick is what the checker runs once a minute. It tells the CRM it is there,
 # looks on GitHub now and then, and does what the owner pressed under Account.
-# It never updates unless asked.
+# It never updates unless asked, by a press or by the switch there.
 
 crm() { docker compose exec -T crm /qcore "$@" -datadir /data 2>/dev/null; }
 
@@ -101,6 +102,11 @@ tick() {
       echo "newer_id=$(git log -1 --format=%h origin/main)"
       echo "newer_date=$(git log -1 --format=%cI origin/main)"
       echo "newer_title=$(describe origin/main)"
+    elif ! git merge-base --is-ancestor HEAD origin/main; then
+      # Changes of its own: an update would be refused, whatever is waiting.
+      echo "latest_id=$(git log -1 --format=%h origin/main)"
+      echo "latest_date=$(git log -1 --format=%cI origin/main)"
+      echo "latest_title=$(describe origin/main)"
     fi
   }
   # Looks when asked, and otherwise every quarter of an hour.

@@ -9,8 +9,10 @@ import (
 	"os"
 	"time"
 
+	"github.com/fastcrm/qcore/internal/collector"
 	"github.com/fastcrm/qcore/internal/gsync"
 	"github.com/fastcrm/qcore/internal/modules"
+	"github.com/fastcrm/qcore/internal/modules/questions"
 	"github.com/fastcrm/qcore/internal/modules/releaseemails"
 	"github.com/fastcrm/qcore/internal/modules/signin"
 	"github.com/fastcrm/qcore/internal/modules/version"
@@ -45,6 +47,13 @@ func hostSettings(env func(string) string) settings {
 		s.clientIPHeader = "X-Real-IP"
 	}
 	return s
+}
+
+// formAddress is where a form to the makers goes, by the setting of that name:
+// see collector.Address.
+func formAddress(name, builtIn string) string {
+	setting, set := os.LookupEnv(name)
+	return collector.Address(setting, set, builtIn)
 }
 
 func main() {
@@ -91,7 +100,8 @@ func main() {
 		Endpoint: os.Getenv("QCORE_GOOGLE_ENDPOINT"), PublicURL: url, DataDir: *dataDir,
 		Relay: os.Getenv("QCORE_GOOGLE_RELAY"),
 	}), version.Module(version.FromEnv(), *dataDir),
-		releaseemails.Module(releaseemails.Address(os.Getenv("QCORE_RELEASE_EMAILS"))))...)
+		releaseemails.Module(formAddress("QCORE_RELEASE_EMAILS", collector.URL)),
+		questions.Module(formAddress("QCORE_QUESTIONS", questions.URL)))...)
 	if err != nil {
 		log.Fatalf("start modules: %v", err)
 	}

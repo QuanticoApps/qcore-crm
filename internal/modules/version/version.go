@@ -24,8 +24,9 @@ func FromEnv() Info {
 
 // Module adds the calls behind the Update section of the Account screen.
 func Module(info Info, dataDir string) platform.Module {
-	host := newRailway(info, os.Getenv)
+	host := newRailway(info, dataDir, os.Getenv)
 	if host != nil {
+		go host.resume()
 		go host.keepLooking()
 	}
 	return func(app *platform.App) {
@@ -35,6 +36,7 @@ func Module(info Info, dataDir string) platform.Module {
 			}
 			return current(info, dataDir, time.Now()), nil
 		})
-		app.Route("POST", "/v1/update", platform.SignedIn, request(info, dataDir, host != nil))
+		app.Route("POST", "/v1/update", platform.SignedIn, request(info, dataDir, host))
+		app.Route("POST", "/v1/update/auto", platform.SignedIn, switchAuto(info, dataDir, host))
 	}
 }

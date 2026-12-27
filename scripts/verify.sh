@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 PORT="${PORT:-8123}"
 FAKE_PORT=$((PORT + 1))
 LIST_PORT=$((PORT + 2))
+OTHER_PORT=$((PORT + 3))
 WORK="$(mktemp -d -t crm-verify.XXXXXX)"
 PIDS=()
 trap 'for pid in "${PIDS[@]:-}"; do kill "$pid" 2>/dev/null || true; done; rm -rf "${WORK:?}"' EXIT
@@ -23,13 +24,14 @@ print(v)' "$1"; }
 go build -o "$WORK/server" ./cmd/qcore
 python3 scripts/fake_google.py "$FAKE_PORT" &
 PIDS+=($!)
-# Signups for release emails go to this stand-in, never to a real list.
+# Signups for release emails and questions go to this stand-in, never to the makers.
 python3 scripts/fake_list.py "$LIST_PORT" "$WORK/list" &
 PIDS+=($!)
 B="http://localhost:$PORT"
 serve() {
   QCORE_VERSION_ID=abc1234 QCORE_VERSION_DATE=2026-01-02T03:04:05Z QCORE_VERSION_TITLE="A change's title" \
     QCORE_GOOGLE_ENDPOINT="http://127.0.0.1:$FAKE_PORT" QCORE_RELEASE_EMAILS="http://127.0.0.1:$LIST_PORT" \
+    QCORE_QUESTIONS="http://127.0.0.1:$LIST_PORT/question" \
     "$WORK/server" -datadir "$WORK/data" -addr ":$PORT" -public-url "$B" -open-signup >>"$WORK/server.log" 2>&1 &
   SERVER=$!
   PIDS+=("$SERVER")
@@ -116,6 +118,25 @@ printf 'look=failed\nnewer=known\n' | tool update-report
 [ "$(call "$B/v1/version" | json sure)" = False ] || fail "the newest version is claimed after a look that failed"
 [ -n "$(call "$B/v1/version" | json look_failed)" ] || fail "a look that failed is not told"
 echo "a look that failed is told, and nothing is claimed"
+printf 'looked=yes\nnewer=known\nlatest_id=fed9876\nlatest_title=The newest\n' | tool update-report
+[ "$(call "$B/v1/version" | json sure) $(call "$B/v1/version" | json latest.title)" = "False The newest" ] || fail "a copy with changes of its own is called the newest"
+echo "a copy with changes of its own does not claim to be the newest"
+[ "$(call "$B/v1/version" | json auto)" = False ] || fail "the CRM updates itself before the owner said so"
+printf 'looked=yes\nnewer_id=aaa1111\n' | tool update-report
+[ -z "$(tool update-wanted)" ] || fail "an update was asked for with the switch off"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$B/v1/update/auto" -d '{"on":true}')" = 403 ] || fail "a key turned the switch on"
+[ "$(call "$B/v1/update/auto" -d '{"on":true}' | json auto)" = True ] || fail "the switch does not turn on"
+[ "$(call "$B/v1/version" | json asked)" = update ] || fail "the switch does not take the version already waiting"
+printf 'newer=known\nnewer_id=aaa1111\n' | tool update-report
+[ "$(tool update-wanted)" = update ] || fail "the CRM does not update itself with the switch on"
+printf 'result=failed\nmessage=Not updated.\nnewer=known\nnewer_id=aaa1111\ndone=yes\n' | tool update-report
+printf 'looked=yes\nnewer_id=aaa1111\n' | tool update-report
+[ -z "$(tool update-wanted)" ] || fail "a version that failed is tried again by itself"
+printf 'looked=yes\nnewer_id=bbb2222\n' | tool update-report
+[ "$(tool update-wanted)" = update ] || fail "the next version is not tried"
+printf 'result=ok\nmessage=Updated.\nnewer=known\ndone=yes\n' | tool update-report
+[ "$(call "$B/v1/update/auto" -d '{"on":false}' | json auto)" = False ] || fail "the switch does not turn off"
+echo "the CRM updates itself only when the owner says so, and tries each version once"
 keyed "$ORG/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search_rows","arguments":{"tab":"c_projects"}}}' | grep -q Small && echo "assistant reads rows"
 [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$B/v1/auth/keys")" = 403 ] || fail "a key manages keys"
 
@@ -128,6 +149,49 @@ asks() { call -X POST "$B/v1/release-emails/signed-in" | json ask; }
 [ "$(cat "$WORK/list")" = "email=news%40example.com" ] || fail "the list got something other than the address: $(cat "$WORK/list")"
 [ "$(asks) $(asks) $(asks)" = "False False False" ] || fail "asked again after signing up"
 echo "asked every third sign-in until signed up, and only the address is sent"
+# How a copy starts with the setting left out, at off, and empty. It only reads:
+# with the setting left out, a signup here would reach the makers.
+starts() {
+  "$@" "$WORK/server" -datadir "$WORK/other" -addr ":$OTHER_PORT" -open-signup >>"$WORK/server.log" 2>&1 &
+  OTHER=$!
+  PIDS+=("$OTHER")
+  for _ in $(seq 1 50); do curl -sf "http://localhost:$OTHER_PORT/health" >/dev/null 2>&1 && break; sleep 0.1; done
+  [ -n "${OTHER_AUTH:-}" ] || OTHER_AUTH="Authorization: Bearer $(curl -sf "http://localhost:$OTHER_PORT/v1/auth/register" \
+    -d '{"email":"sam@ourco.com","password":"correct-horse-battery-9","org_name":"Other"}' | json access_token)"
+  RELEASES=$(curl -sf -H "$OTHER_AUTH" "http://localhost:$OTHER_PORT/v1/release-emails" | json on)
+  QUESTIONS=$(curl -sf -H "$OTHER_AUTH" "http://localhost:$OTHER_PORT/v1/questions" | json on)
+  kill "$OTHER"; wait "$OTHER" 2>/dev/null || true
+}
+starts env -u QCORE_RELEASE_EMAILS -u QCORE_QUESTIONS
+[ "$RELEASES" = True ] || fail "release emails are off with no setting"
+[ "$QUESTIONS" = True ] || fail "questions are off with no setting"
+for setting in off ""; do
+  starts env QCORE_RELEASE_EMAILS="$setting" QCORE_QUESTIONS="$setting"
+  [ "$RELEASES" = False ] || fail "release emails are on with the setting at '$setting'"
+  [ "$QUESTIONS" = False ] || fail "questions are on with the setting at '$setting'"
+done
+echo "on unless the setting is off or empty"
+
+echo "== questions to the makers =="
+question() { status "$B/v1/questions" -d "{\"kind\":\"$1\",\"message\":\"$2\",\"email\":\"$3\",\"version\":\"abc1234\"}"; }
+SENT=$(wc -l <"$WORK/list")
+[ "$(question question "" ada@example.com) $(question question Hi nobody) $(question spam Hi ada@example.com)" = "400 400 400" ] || fail "a question that is not filled in was taken"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $KEY" "$B/v1/questions" -d '{"kind":"question","message":"Hi","email":"ada@example.com"}')" = 403 ] || fail "a key sent a question"
+[ "$(wc -l <"$WORK/list")" = "$SENT" ] || fail "a refused question was sent"
+[ "$(question feature "Dark mode" Ada@Example.com)" = 200 ] || fail "a question was refused: $(cat "$WORK/body")"
+[ "$(tail -n 1 "$WORK/list")" = "email=ada%40example.com&kind=feature&message=Dark+mode&version=abc1234" ] || fail "something else was sent: $(tail -n 1 "$WORK/list")"
+echo "a question is sent with the reply email and the version, and nothing else"
+
+echo "== collector =="
+HOST=$(sed -n 's|^const URL = "https://\(.*\)"$|\1|p' internal/collector/collector.go)
+[ -n "$HOST" ] && grep -q "pattern = \"$HOST\", custom_domain = true" collector/wrangler.toml ||
+  fail "the CRM and the collector name different addresses"
+if command -v node >/dev/null; then
+  (cd collector && node --test >"$WORK/collector.log" 2>&1) || { cat "$WORK/collector.log"; fail "the collector's tests"; }
+  echo "the collector's tests pass"
+else
+  echo "SKIPPED: the collector's tests need node; run them with: cd collector && node --test"
+fi
 
 echo "== password reset =="
 "$WORK/server" reset-password -datadir "$WORK/data" sam@ourco.com >"$WORK/reset"
@@ -225,5 +289,96 @@ call "$ORG/admin/objects/accounts/fields" -d '{"name":"quagga","label":"Quagga",
 [ "$(call "$ORG/data/c_zebras/records" | json total)" = 0 ] || fail "an object made again is not empty"
 call "$ORG/data/accounts/records?filter=name:Stripes" | grep -qi quokka && fail "a field made again shows the old value"
 echo "a deleted object and a deleted field leave nothing, and start empty when made again"
+
+echo "== updates on Railway =="
+RAIL_PORT=$((PORT + 4)); FAKE_RAIL=$((PORT + 5)); RB="http://localhost:$RAIL_PORT"; R="$WORK/railway"
+mkdir -p "$R/data"
+python3 scripts/fake_railway.py "$FAKE_RAIL" "$R" &
+PIDS+=($!)
+# Two programs, as Railway would build them: the older one and the newer one.
+for build in 1 2; do
+  go build -ldflags "-X github.com/fastcrm/qcore/internal/modules/version.tree=tree$build" -o "$R/server$build" ./cmd/qcore
+done
+OLDER='{"sha":"1111111111111111111111111111111111111111","commit":{"message":"The older version","committer":{"date":"2026-01-02T03:04:05Z"},"tree":{"sha":"tree1"}}}'
+NEWER='{"sha":"2222222222222222222222222222222222222222","commit":{"message":"The newer version","committer":{"date":"2026-02-03T04:05:06Z"},"tree":{"sha":"tree2"}}}'
+# on_railway starts program 1 or 2 with what Railway puts in the environment, and any settings after it.
+RAIL_SERVER=""
+on_railway() {
+  local build=$1; shift
+  [ -z "$RAIL_SERVER" ] || { kill "$RAIL_SERVER"; wait "$RAIL_SERVER" 2>/dev/null || true; }
+  env RAILWAY_PROJECT_ID=p1 RAILWAY_SERVICE_ID=s1 RAILWAY_ENVIRONMENT_ID=e1 RAILWAY_VOLUME_MOUNT_PATH="$R/data" PORT="$RAIL_PORT" \
+    QCORE_OWNER_EMAIL=rail@ourco.com QCORE_VERSIONS_URL="http://127.0.0.1:$FAKE_RAIL/versions" "$@" "$R/server$build" >>"$R/log" 2>&1 &
+  RAIL_SERVER=$!
+  PIDS+=("$RAIL_SERVER")
+  for _ in $(seq 1 50); do curl -sf "$RB/health" >/dev/null 2>&1 && return; sleep 0.1; done
+  fail "the server did not start as on Railway"
+}
+# told waits until the Update section would say this; the first look is made just after the start.
+told() {
+  for _ in $(seq 1 50); do [ "$(call "$RB/v1/version" | json "$1" 2>/dev/null)" = "$2" ] && return; sleep 0.1; done
+  fail "on Railway $1 is not $2: $(call "$RB/v1/version")"
+}
+on_railway 1
+AUTH="Authorization: Bearer $(curl -sf "$RB/v1/auth/login" -d "{\"email\":\"rail@ourco.com\",\"password\":\"$(sed -n 's/^Temporary password: //p' "$R/log")\"}" | json access_token)"
+for _ in $(seq 1 50); do call "$RB/v1/version" | grep -q look_failed && break; sleep 0.1; done
+[ "$(call "$RB/v1/version" | json sure)" = False ] || fail "the newest version is claimed though GitHub did not answer"
+# A new start, so that the press is not held back as too soon after the last look.
+echo "[$OLDER]" >"$R/versions"
+on_railway 1
+told sure True
+echo "[$NEWER,$OLDER]" >"$R/versions"
+sleep 10
+[ "$(call "$RB/v1/update" -d '{"what":"look"}' | json newer.title)" = "The newer version" ] || fail "Check now did not find the newer version"
+RAIL_KEY=$(call "$RB/v1/auth/keys" -d '{"name":"script"}' | json key)
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RAIL_KEY" "$RB/v1/update" -d '{"what":"look"}')" = 403 ] || fail "a key can check for a newer version"
+echo "a check on Railway looks at once, and a look that failed is told"
+press() { status "$RB/v1/update" -d '{"what":"update"}'; }
+[ "$(press)" = 409 ] || fail "an update on Railway was taken without a token"
+API="http://127.0.0.1:$FAKE_RAIL/graphql"
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token
+told can_update True
+told newer.title "The newer version"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RAIL_KEY" "$RB/v1/update" -d '{"what":"update"}')" = 403 ] || fail "a key started an update on Railway"
+echo "No commit found for rail-token" >"$R/refuse"
+[ "$(press)" = 200 ] || fail "the press was not taken"
+told result.ok False
+call "$RB/v1/version" | grep -q 'No commit found' || fail "why Railway refused is not told"
+rm "$R/refuse"
+echo BUILDING >"$R/status"
+[ "$(press)" = 200 ] || fail "a second press was not taken"
+told asked update
+[ "$(cat "$R/deploys")" = 2222222222222222222222222222222222222222 ] || fail "Railway was not asked for the newest version, once"
+echo FAILED >"$R/status"
+sleep 11
+told asked ""
+call "$RB/v1/version" | grep -q 'did not build' || fail "a deploy that failed is not told"
+echo BUILDING >"$R/status"
+touch "$R/project-token"
+[ "$(press)" = 200 ] || fail "a press with a project token was not taken"
+told asked update
+on_railway 2 RAILWAY_DEPLOYMENT_ID=d2 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token
+told asked update
+sleep 20
+told result.message "Updated to: The newer version"
+told title "The newer version"
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RAIL_KEY" "$RB/v1/update/auto" -d '{"on":true}')" = 403 ] || fail "a key turned the switch on, on Railway"
+# With the switch on, the older program asks by itself; not again after it failed.
+rm "$R/data/_update/railway.json"
+echo FAILED >"$R/status"
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token
+told newer.title "The newer version"
+before=$(wc -l <"$R/deploys")
+call "$RB/v1/update/auto" -d '{"on":true}' >/dev/null
+told asked update
+sleep 11
+told result.ok False
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token
+told newer.title "The newer version"
+sleep 1
+[ "$(wc -l <"$R/deploys")" = $((before + 1)) ] || fail "Railway was asked $(( $(wc -l <"$R/deploys") - before )) times by itself, not once"
+grep -rq rail-token "$R/log" "$R/data" && fail "the Railway token is in the log or the data folder"
+call "$RB/v1/version" | grep -q rail-token && fail "the Railway token came back"
+echo "a press on Railway asks for the newest version, and success is told only by the newer version itself"
+echo "with the switch on, Railway is asked once for each version"
 
 echo "ALL CHECKS PASSED"

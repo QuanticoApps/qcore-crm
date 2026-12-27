@@ -9,8 +9,40 @@ import (
 )
 
 func TestOnlyOnRailway(t *testing.T) {
-	if newRailway(Info{}, func(string) string { return "" }) != nil {
+	if newRailway(Info{}, t.TempDir(), func(string) string { return "" }) != nil {
 		t.Fatal("looks by itself off Railway")
+	}
+}
+
+// A press looks at once, tells a look that failed, and is not repeated straight away.
+func TestCheckNow(t *testing.T) {
+	asked, up := 0, true
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		if !up {
+			http.Error(w, "rate limited", http.StatusForbidden)
+			return
+		}
+		fmt.Fprint(w, `[{"sha":"2222222222","commit":{"message":"Second","tree":{"sha":"tree2"}}}]`)
+	}))
+	defer github.Close()
+	r := newRailway(Info{}, t.TempDir(), func(name string) string {
+		return map[string]string{"RAILWAY_PROJECT_ID": "p1", "QCORE_VERSIONS_URL": github.URL}[name]
+	})
+	r.tree = "tree2"
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	r.checkNow(now)
+	if got := r.current(); !got.Sure || got.Title != "Second" || !got.Looked.Equal(now) {
+		t.Fatalf("after a press: %+v", got)
+	}
+	r.checkNow(now.Add(lookGap / 2))
+	if asked != 1 {
+		t.Fatalf("two quick presses looked %d times", asked)
+	}
+	up = false
+	r.checkNow(now.Add(lookGap))
+	if got := r.current(); got.Sure || got.LookFailed == nil || asked != 2 {
+		t.Fatalf("after a look that failed: %+v", got)
 	}
 }
 
@@ -51,7 +83,7 @@ func TestRailwayLook(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, test := range tests {
 		env := map[string]string{"RAILWAY_PROJECT_ID": "p1", "RAILWAY_GIT_COMMIT_SHA": test.sha, "RAILWAY_GIT_COMMIT_MESSAGE": "Told\n\nmore"}
-		r := newRailway(Info{}, func(name string) string { return env[name] })
+		r := newRailway(Info{}, t.TempDir(), func(name string) string { return env[name] })
 		r.url, r.tree = github.URL, test.tree
 		if got := r.current(); got.Title != test.before || !got.Railway || got.Sure || got.Checker {
 			t.Errorf("%s, before a look: %+v", test.name, got)

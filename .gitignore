@@ -4,3 +4,6 @@ backups/
 relay/.dev.vars
 relay/.wrangler/
 relay/node_modules/
+collector/.dev.vars
+collector/.wrangler/
+collector/node_modules/

@@ -107,7 +107,29 @@ On Railway an update is a new deploy. Railway deploys by itself each time a chan
 
 - To choose when: in the service's **Settings**, turn the automatic deploys off. Then deploy by hand from the command palette with **Deploy Latest Commit**.
 - Installed with the button: by Railway's documentation it does not deploy by itself at each change. Railway shows in the project that an update is available, and you choose when to take it.
-- The **Update** section under **Account** shows which version runs and whether a newer one is out. On Railway it has no button: the updating is done in Railway.
+- The **Update** section under **Account** shows which version runs and whether a newer one is out. With a Railway token it also has an **Update** button.
+
+### Update from inside the CRM
+
+Railway lets the CRM ask for a new deploy only with a token from your account. You add it once:
+
+1. Open your project on Railway, then **Settings**, then **Tokens**. Make a token for the environment the CRM runs in (usually `production`) and copy it. This is a *project token*: it reaches only that environment.
+2. Click the CRM's box, open **Variables**, and add `QCORE_RAILWAY_TOKEN` with the token as its value.
+3. Select **Deploy** and wait until the CRM is back.
+
+Under **Account**, the **Update** section now shows an **Update** button whenever a newer version is out. Press it, and Railway builds that version while the CRM keeps running, then swaps over. The section says it worked only once the newer version runs. If Railway refuses, or the build fails, it says so in red and the CRM stays on its version.
+
+- **It says *Railway refused*, *Not Authorized*.** Railway's documentation says a project token can deploy, but some people report a refusal. Then make a *workspace token* on [your account's tokens page](https://railway.com/account/tokens), choosing your workspace, and use it as the value instead. It reaches every project in that workspace, so use it only if the first kind is refused.
+- **It says a commit was not found.** The CRM asks for a version of the public repository. An install that follows your own copy on GitHub is updated by bringing the change into that copy.
+- **The token** is read from the variable each time the CRM starts. It is not kept in the data, and never shown on the screen or in the logs. Whoever has it can deploy in that environment. To take it back, delete it under **Settings > Tokens** and remove the variable.
+
+No copy of your data is saved first. Set a daily one in the service's **Backups** tab.
+
+To have the CRM update itself, tick **Update by itself when a newer version is out** in the same section. It is off at first, and needs the token. The CRM then asks for a newer version when it finds one, at any hour. A version that fails is not tried again by itself. If one does not start, the CRM stays away until you [put the old program back](#update-by-hand), so set the daily backup first.
+
+The CRM uses Railway's [public API](https://docs.railway.com/integrations/api). This has been tried against a stand-in only, not on a real account.
+
+### Update by hand
 
 To update an install made with the button:
 
@@ -118,7 +140,7 @@ To update an install made with the button:
 
 If the newer version does not start, the CRM stays away until you put the old program back. In the **Deployments** tab, click the three dots beside the last deployment that worked and choose **Rollback**. That puts back the program, not your data.
 
-To know this, the CRM reads the public list of versions on GitHub when it starts and every six hours. It sends nothing about your install. When GitHub does not answer, the section says it could not look, and the CRM tries again after 15 minutes.
+To know this, the CRM reads the public list of versions on GitHub when it starts and every six hours. It sends nothing about your install. When GitHub does not answer, the section says it could not look, and the CRM tries again after 15 minutes. **Check now** in the **Update** section looks at once.
 
 These steps follow Railway's documentation on [template updates](https://docs.railway.com/templates/updates), [deploys from GitHub](https://docs.railway.com/deployments/github-autodeploys) and [rollback](https://docs.railway.com/deployments/deployment-actions), and have not been run on a real account.
 

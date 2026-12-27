@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/fastcrm/qcore/internal/collector"
 	"github.com/fastcrm/qcore/internal/modules/signin"
 	"github.com/fastcrm/qcore/internal/platform"
 	"github.com/fastcrm/qcore/internal/tenant"
@@ -151,19 +152,13 @@ func TestKeysAndTurningItOff(t *testing.T) {
 	c.call(key, "POST", "/v1/release-emails", map[string]string{"email": "ada@example.com"}, 403)
 	c.call("", "GET", "/v1/release-emails", nil, 401)
 
-	// Not set is off, the same as off.
+	// Empty is off, the same as off.
 	for _, setting := range []string{"", "off"} {
-		off := newCRM(t, Address(setting))
+		off := newCRM(t, collector.Address(setting, true, collector.URL))
 		ada = off.person("ada@example.com")
 		if v := off.call(ada, "POST", "/v1/release-emails/signed-in", nil, 200); v["on"] != false || v["ask"] != false {
 			t.Fatalf("set to %q, yet: %v", setting, v)
 		}
 		off.call(ada, "POST", "/v1/release-emails", map[string]string{"email": "ada@example.com"}, 403)
-	}
-
-	for setting, want := range map[string]string{"": "", " off ": "", "false": "", "https://x.example/f": "https://x.example/f"} {
-		if got := Address(setting); got != want {
-			t.Errorf("Address(%q) = %q, want %q", setting, got, want)
-		}
 	}
 }

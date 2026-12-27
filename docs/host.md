@@ -27,11 +27,13 @@ Data lives in a Docker volume and stays across restarts and updates.
 ./update.sh                          # brings in the newest version; saves a copy first
 ```
 
-**Account** shows which version runs and, when a newer one is on GitHub, an **Update** button. The **Account** button in the top bar then says **Update Ready**. Nothing updates by itself: each update is pressed there, or run as `./update.sh` on the server. Only the owner signed in with the password can press it; a key cannot.
+**Account** shows which version runs and, when a newer one is on GitHub, an **Update** button. The **Account** button in the top bar then says **Update Ready**. Nothing updates by itself unless you say so: each update is pressed there, or run as `./update.sh` on the server. Only the owner signed in with the password can press it; a key cannot.
+
+To have the CRM update itself, tick **Update by itself when a newer version is out** in the same section. It is off at first. It does what a press does, a copy of the data included. A version that fails is not tried again by itself.
 
 The button works through a small checker that `./install.sh` turns on where the server has systemd. Once a minute it tells the CRM it is there, looks on GitHub every quarter of an hour, and carries out a press. It can only run `./update.sh`; the CRM itself has no access to Docker or to GitHub. Turn it off with `./update.sh checker off`, and on again with `./update.sh checker on`. Whoever can change the main line of the repository decides what an update brings in.
 
-When the checker cannot look, for example because the server is offline or its GitHub sign-in may no longer read the repository, the **Update** section says so, with the time of the last look that worked. Run `./update.sh` on the server to see what is wrong. The section says this is the newest version only after a look in the last hour that worked.
+When the checker cannot look, for example because the server is offline or its GitHub sign-in may no longer read the repository, the **Update** section says so, with the time of the last look that worked. Run `./update.sh` on the server to see what is wrong. **Check now** has the checker look, which takes about a minute. The section says this is the newest version only after a look in the last hour that worked, and never for a folder that holds changes of its own.
 
 `./update.sh` fetches the newest version from GitHub with the same access you cloned with, builds it while the old one keeps running, and swaps over in a few seconds. If the new version does not build or does not start, the old program is put back; your data is left as it is, and the copy saved before the update is named. It refuses to run if files in the folder have been edited.
 
@@ -46,7 +48,19 @@ A backup holds your data and your Gmail access. Move copies off the server and k
 
 There is no two-step sign-in. Use a long password, and keep the server updated.
 
-The CRM can ask each person, at the first sign-in and every third one after, for an email address for release emails. This is off, and nothing is sent, until you name a list: put its web address in `.env` as `QCORE_RELEASE_EMAILS=https://…` and run `./start.sh`; on Railway, add it as a variable. When someone presses **Sign up**, your server posts one form field, `email`, to that address. The list must answer with a 2xx status when it kept the signup, and with an error or a redirect when it did not. Remove the setting, or set it to `off`, to stop asking.
+## Release emails
+
+At the first sign-in, and every third one after, the CRM asks for an email address to send news of new releases to. When someone presses **Sign up**, your server posts one form field, `email`, to `https://hello.quanticocrm.com`, which emails it to the makers of Quantico Core. Nothing is sent before that, and nothing else is sent. After signing up, a person is not asked again. The code of that program is in [collector](../collector/README.md).
+
+- **Turn it off**: put `QCORE_RELEASE_EMAILS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable. Then nobody is asked and nothing can be sent. An empty value does the same.
+- **Send signups to your own list**: set it to the list's web address, `https://…`. The list must answer with a 2xx status when it kept the signup, and with an error or a redirect when it did not.
+
+## Questions to the makers
+
+**Account** has a **Help** section with a form to ask a question or request a feature. When someone presses **Send**, your server posts four form fields to `https://hello.quanticocrm.com/question`: `kind`, `message`, `email` (where the answer goes) and `version` (which version of the CRM runs). That program emails them to the makers of Quantico Core. Nothing else is sent, and the CRM keeps no copy.
+
+- **Turn it off**: put `QCORE_QUESTIONS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable. An empty value does the same.
+- **Send them somewhere else**: set it to a web address that takes those fields and answers with a 2xx status when it kept them.
 
 ## Gmail on a hosted CRM
 

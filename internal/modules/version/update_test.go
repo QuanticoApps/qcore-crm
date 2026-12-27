@@ -82,7 +82,9 @@ func TestSure(t *testing.T) {
 		{"a look that finds one", "looked=yes\nnewer_id=bbb\n", 6 * time.Minute, true, false, true},
 		{"a failed look keeps the find", "look=failed\nnewer=known\nnewer_id=bbb\n", 7 * time.Minute, false, true, true},
 		{"a look that works again", "looked=yes\n", 8 * time.Minute, true, false, false},
-		{"ticks without a look for an hour", "newer=known\n", 8*time.Minute + lookFresh, false, false, false},
+		{"a copy with changes of its own", "looked=yes\nnewer=known\nlatest_id=ccc\n", 8*time.Minute + time.Second, false, false, false},
+		{"those changes gone", "newer=known\n", 8*time.Minute + 2*time.Second, true, false, false},
+		{"ticks without a look for an hour", "newer=known\n", 8*time.Minute + time.Second + lookFresh, false, false, false},
 	}
 	for _, step := range steps {
 		now := start.Add(step.after)
