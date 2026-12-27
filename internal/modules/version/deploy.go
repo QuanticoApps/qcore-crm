@@ -203,7 +203,13 @@ func (r *railway) resume() {
 	switch {
 	case last.SHA != "" && !last.Result.ok() && r.is(last):
 		time.Sleep(r.settle)
-		r.end(last, true, time.Now(), "Updated to: "+last.Title)
+		// An older server may have noted a merge's title. This one is what that
+		// merge brought, so it can name itself.
+		name := last.Title
+		if name == "" || strings.HasPrefix(name, "Merge ") {
+			name = fmt.Sprintf("Version %d: %s", number, title)
+		}
+		r.end(last, true, time.Now(), "Updated to: "+name)
 	case last.Going:
 		r.follow()
 	}
@@ -230,12 +236,15 @@ func (r *railway) update(now time.Time) error {
 	}
 	r.checkNow(now) // the newest may be newer than the last look found
 	r.mu.Lock()
-	newest, waiting := r.newest, r.seen.Newer != nil
+	newest, waiting, name := r.newest, r.seen.Newer != nil, ""
+	if waiting {
+		name = r.seen.Newer.Title
+	}
 	r.mu.Unlock()
 	if !waiting {
 		return errors.New("no newer version is known")
 	}
-	last := deployed{SHA: newest.SHA, Tree: newest.Commit.Tree.SHA, Title: newest.info().Title, At: now}
+	last := deployed{SHA: newest.SHA, Tree: newest.Commit.Tree.SHA, Title: name, At: now}
 	id, err := deployer.deploy(newest.SHA)
 	if err != nil {
 		if errors.As(err, new(refused)) {
