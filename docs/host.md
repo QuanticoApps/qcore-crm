@@ -77,22 +77,3 @@ It sends 30 codes a day for everybody, 10 for one server and 3 to one address. W
 ## Gmail on a hosted CRM
 
 Set the redirect URI in your Google app to `https://crm.example.com/public/google/callback`. The **Gmail** tab shows the exact address for your copy and takes the client ID and secret; you can also put them in `.env`. With a sign-in relay (`QCORE_GOOGLE_RELAY`, see [Gmail sync](gmail.md)) you need no Google app, but the relay's publisher must list your address first.
-
-## Optional: Cloudflare Tunnel
-
-A tunnel is a small Cloudflare program that runs beside the CRM and connects out to Cloudflare, so the server needs no open ports. Skip this unless you already use Cloudflare for your domain.
-
-1. Run `./install.sh you@example.com`, with no address.
-2. In the Cloudflare dashboard, open **Networking > Tunnels**, create a tunnel and copy its token.
-3. Add a published application: your hostname, with service `http://crm:8080`.
-4. Add to `.env`:
-
-   ```
-   CRM_DOMAIN=crm.example.com
-   TUNNEL_TOKEN=the token
-   COMPOSE_FILE=compose.yaml:compose.tunnel.yaml
-   ```
-
-5. Run `./start.sh`.
-
-These tunnel steps follow Cloudflare's documentation and have not been run with a real account.
