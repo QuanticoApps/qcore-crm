@@ -46,7 +46,7 @@ git clone https://github.com/QuanticoApps/qcore-crm crm && cd crm
 ./install.sh
 ```
 
-It prints a temporary password and where to sign in. [More about this install](docs/install.md), or [host it on a server](docs/host.md) or [behind Cloudflare](docs/cloudflare.md).
+It prints a temporary password and where to sign in. [More about this install](docs/install.md), or [host it on a server](docs/host.md).
 
 ### Connect your agent
 

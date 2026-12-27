@@ -82,8 +82,6 @@ Set the redirect URI in your Google app to `https://crm.example.com/public/googl
 
 A tunnel is a small Cloudflare program that runs beside the CRM and connects out to Cloudflare, so the server needs no open ports. Skip this unless you already use Cloudflare for your domain.
 
-The full walk-through, with what to click and how to turn it off, is [Put it on Cloudflare](cloudflare.md).
-
 1. Run `./install.sh you@example.com`, with no address.
 2. In the Cloudflare dashboard, open **Networking > Tunnels**, create a tunnel and copy its token.
 3. Add a published application: your hostname, with service `http://crm:8080`.
