@@ -13,7 +13,7 @@ An empty CRM starts with sample rows, so there is something to click: three acco
 
 Stop it with `docker compose down`; your data stays. Start it again with `./start.sh`. It holds one account.
 
-To reach it from elsewhere, [host it on a server](host.md), [put it on Cloudflare](cloudflare.md) or [put it on Railway](railway.md).
+To reach it from elsewhere, [host it on a server](host.md) or [put it on Railway](railway.md).
 
 ## Forgot your password?
 
