@@ -146,7 +146,9 @@ These steps follow Railway's documentation on [template updates](https://docs.ra
 
 ## Forgot your password?
 
-The sign-in screen names `./reset-password.sh`, which is for installs made with `./install.sh`. On Railway:
+Press **Forgot password?** on the sign-in page and type your email. A code comes by email; type it on that same page with a new password.
+
+If no email comes, reset it yourself. The page names `./reset-password.sh`, which is for installs made with `./install.sh`. On Railway:
 
 1. In the service's **Settings**, set the custom start command to `/qcore reset-password -datadir /data you@example.com`, and deploy.
 2. Open the deploy logs. They show `Temporary password:`; if it shows more than once, the last one counts.

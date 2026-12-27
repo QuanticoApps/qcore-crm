@@ -16,6 +16,7 @@ services:
       QCORE_GOOGLE_RELAY: ${QCORE_GOOGLE_RELAY:-}
       QCORE_RELEASE_EMAILS: # passed on only when .env has it: not set and empty differ
       QCORE_QUESTIONS: # the same
+      QCORE_RESET_EMAILS: # the same
     volumes:
       - data:/data
     restart: unless-stopped

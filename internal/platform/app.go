@@ -36,6 +36,9 @@ type Config struct {
 	// ClientIPHeader names the header in which a reverse proxy puts the
 	// visitor's address. Set it only when the proxy always writes it.
 	ClientIPHeader string
+	// ResetEmails is the web address that emails password reset codes, or ""
+	// when none are sent.
+	ResetEmails string
 }
 
 // Route describes one registered route.

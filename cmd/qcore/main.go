@@ -95,6 +95,7 @@ func main() {
 	}
 	app, err := platform.New(manager, platform.Config{
 		DataDir: *dataDir, OpenSignup: *openSignup, ClientIPHeader: *clientIPHeader,
+		ResetEmails: formAddress("QCORE_RESET_EMAILS", signin.ResetURL),
 	}, append(modules.All(gsync.Config{
 		ClientID: os.Getenv("QCORE_GOOGLE_CLIENT_ID"), ClientSecret: os.Getenv("QCORE_GOOGLE_CLIENT_SECRET"),
 		Endpoint: os.Getenv("QCORE_GOOGLE_ENDPOINT"), PublicURL: url, DataDir: *dataDir,

@@ -44,9 +44,10 @@ A backup holds your data and your Gmail access. Move copies off the server and k
 - One account. Sign-up closes once it exists.
 - Ten wrong passwords lock that visitor out for 15 minutes; a hundred from anywhere lock the account for 15 minutes.
 - Sign-in calls are limited to 20 a minute per visitor, and wrong keys to 30.
-- Forgot the password: `./reset-password.sh you@example.com` on the server.
+- Forgot the password: a code by email, from the sign-in page. It works once, for 15 minutes, only on the page that asked, and stops after five wrong tries.
+- Without email: `./reset-password.sh you@example.com` on the server.
 
-There is no two-step sign-in. Use a long password, and keep the server updated.
+There is no two-step sign-in. Use a long password, and keep the server updated. Whoever can read your email can reset the password, so protect that too.
 
 ## Release emails
 
@@ -61,6 +62,17 @@ At the first sign-in, and every third one after, the CRM asks for an email addre
 
 - **Turn it off**: put `QCORE_QUESTIONS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable. An empty value does the same.
 - **Send them somewhere else**: set it to a web address that takes those fields and answers with a 2xx status when it kept them.
+
+## Password reset emails
+
+When someone asks for a code under **Forgot password?** and the address has an account, your server posts two form fields to `https://hello.quanticocrm.com/reset`: `email` and `code`. That program, run by the makers of Quantico Core, emails the code to that address from `password@notify.quanticocrm.com`. Before that, for any address typed, your server asks the same program whether it can send, without saying for whom.
+
+The program keeps no copy. To hold its limits it counts by email address and by your server's internet address, and erases the counts at the end of the day (UTC). It runs on Cloudflare, whose log shows the recipient and the subject of each email for about a month, and not the code. The email has no link in it, and does not name your CRM.
+
+It sends 30 codes a day for everybody, 10 for one server and 3 to one address. When it cannot send, the page says so and shows how to reset the password yourself.
+
+- **Turn it off**: put `QCORE_RESET_EMAILS=off` in `.env` and run `./start.sh`; on Railway, add it as a variable. The page then only shows how to reset it yourself. An empty value does the same.
+- **Send them yourself**: set it to a web address that takes those two fields and emails the code. It must answer a GET with a 2xx status when it can send, and a POST with one when it did. Use `https://`, because whoever reads the code can use it.
 
 ## Gmail on a hosted CRM
 

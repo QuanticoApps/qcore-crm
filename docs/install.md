@@ -17,13 +17,17 @@ To reach it from elsewhere, [host it on a server](host.md), [put it on Cloudflar
 
 ## Forgot your password?
 
-On the computer that runs the CRM, in this folder:
+Press **Forgot password?** on the sign-in page, and type your email. A code comes by email; type it on that same page with a new password. It works for 15 minutes and signs you out everywhere else. [What is sent, and how to turn it off](host.md#password-reset-emails).
+
+### Reset it yourself
+
+This needs no email. On the computer that runs the CRM, in this folder:
 
 ```sh
 ./reset-password.sh you@example.com
 ```
 
-It prints a temporary password and signs you out everywhere. Sign in with it, then change it under **Account**. There is no reset by email. Without Docker, run `qcore reset-password -datadir <dir> you@example.com`.
+It prints a temporary password and signs you out everywhere. Sign in with it, then change it under **Account**. Without Docker, run `qcore reset-password -datadir <dir> you@example.com`.
 
 Keys keep working after a reset. Remove them under **Account** if someone else may have had your password.
 

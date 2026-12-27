@@ -43,6 +43,20 @@ func Post(ctx context.Context, address string, fields url.Values) error {
 		return err
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return do(request)
+}
+
+// Ready asks whether the other end could take a form now, and sends nothing
+// about anyone.
+func Ready(ctx context.Context, address string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return err
+	}
+	return do(request)
+}
+
+func do(request *http.Request) error {
 	response, err := client.Do(request)
 	if err != nil {
 		return err
