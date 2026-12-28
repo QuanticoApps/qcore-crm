@@ -24,6 +24,7 @@ type Condition struct {
 	Operator  string   `json:"operator"`
 	Value     any      `json:"value,omitempty"`
 	Values    []string `json:"values,omitempty"` // IN, NOT_IN
+	Zone      string   `json:"zone,omitempty"`   // whose days a day in Value or Values means; UTC when empty
 }
 
 // Action is what a matched rule enforces: BLOCK_SAVE, LOCK_FIELDS,
@@ -33,6 +34,7 @@ type Action struct {
 	Fields       []string `json:"fields,omitempty"`     // LOCK_FIELDS, REQUIRE_VALUE
 	FieldName    string   `json:"field_name,omitempty"` // ENFORCE_VALUE
 	Value        any      `json:"value,omitempty"`
+	Zone         string   `json:"zone,omitempty"`          // as in Condition
 	ErrorMessage string   `json:"error_message,omitempty"` // {{field}}, {{value}}
 }
 
@@ -97,6 +99,9 @@ func check(rule *Rule, fields []objects.Field) error {
 		if !slices.Contains(operators, c.Operator) {
 			return platform.BadRequest("unknown operator %q", c.Operator)
 		}
+		if _, ok := records.Zone(c.Zone); !ok {
+			return platform.BadRequest("unknown time zone %q", c.Zone)
+		}
 		of, err := kind(c.FieldName)
 		if err != nil {
 			return err
@@ -107,6 +112,9 @@ func check(rule *Rule, fields []objects.Field) error {
 		}
 	}
 	for _, a := range rule.Actions {
+		if _, ok := records.Zone(a.Zone); !ok {
+			return platform.BadRequest("unknown time zone %q", a.Zone)
+		}
 		var named []string
 		switch a.Type {
 		case "BLOCK_SAVE":

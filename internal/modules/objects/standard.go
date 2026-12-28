@@ -59,7 +59,7 @@ func standardObjects() []standardObject {
 		{
 			// A to-do list for follow-ups. Mail is filed on contacts and accounts, never here.
 			name: "tasks", label: "Task", plural: "Tasks", display: "name", search: []string{"name"},
-			fields: []string{"name:Subject:varchar!", "status:Status:enum:Open|In Progress|Done", "due_date:Due Date:date",
+			fields: []string{"name:Subject:varchar!", "status:Status:enum:Open|In Progress|Done", "due_date:Due Date:datetime",
 				"account_id:Account:link:accounts", "contact_id:Contact:link:contacts", "description:Description:text"},
 		},
 	}
@@ -89,8 +89,9 @@ func (s standardObject) definitions() []Field {
 
 // install adds the standard objects. It only adds what is missing, so it is
 // safe to repeat and never overwrites customizations. The one change it makes
-// to a field it finds is to turn a built-in text field that has since become a
-// choice list into one, keeping every value the records hold as a choice.
+// to a field it finds is to give a built-in field the type it has since got: a
+// text field that became a choice list, keeping every value the records hold as
+// a choice, and a date that may now have a time, whose days stay as they are.
 func (m *module) install(ctx context.Context, t *platform.Tenant) error {
 	m.writes.Lock()
 	defer m.writes.Unlock()
@@ -115,7 +116,8 @@ func (m *module) install(ctx context.Context, t *platform.Tenant) error {
 		seen := map[string][]string{}
 		for _, f := range standard.definitions() {
 			old, found := have[f.Name]
-			converts := found && f.Type == "enum" && textual(old.Type) && !old.IsCustom
+			converts := found && !old.IsCustom &&
+				(f.Type == "enum" && textual(old.Type) || f.Type == "datetime" && old.Type == "date")
 			if found && !converts {
 				continue
 			}
@@ -135,7 +137,7 @@ func (m *module) install(ctx context.Context, t *platform.Tenant) error {
 			var refused *platform.Error
 			if errors.As(err, &refused) && refused.Status == 409 {
 				if converts {
-					missing = missing[:len(missing)-1] // it stays a text field
+					missing = missing[:len(missing)-1] // it stays as it was
 				}
 				continue
 			}

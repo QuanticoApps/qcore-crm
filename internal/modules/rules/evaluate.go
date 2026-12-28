@@ -24,15 +24,18 @@ func (c Condition) holds(operation string, old, new map[string]any) bool {
 	changed := operation == "UPDATE" && !equal(before, current)
 	lower := func(v any) string { return strings.ToLower(text(v)) }
 	stringly := current != nil && c.Value != nil
+	listed := func() bool {
+		return slices.ContainsFunc(c.Values, func(value string) bool { return is(text(current), value, c.Zone) })
+	}
 	switch c.Operator {
 	case "EQUALS":
-		return equal(current, c.Value)
+		return is(current, c.Value, c.Zone)
 	case "NOT_EQUALS":
-		return !equal(current, c.Value)
+		return !is(current, c.Value, c.Zone)
 	case "IN":
-		return current != nil && slices.Contains(c.Values, text(current))
+		return current != nil && listed()
 	case "NOT_IN":
-		return current == nil || !slices.Contains(c.Values, text(current))
+		return current == nil || !listed()
 	case "IS_EMPTY":
 		return isEmpty(current)
 	case "IS_NOT_EMPTY":
@@ -48,9 +51,9 @@ func (c Condition) holds(operation string, old, new map[string]any) bool {
 	case "CHANGED":
 		return changed
 	case "CHANGED_TO":
-		return changed && equal(current, c.Value)
+		return changed && is(current, c.Value, c.Zone)
 	case "CHANGED_FROM":
-		return changed && equal(before, c.Value)
+		return changed && is(before, c.Value, c.Zone)
 	case "IS_TRUE":
 		return truthy(current)
 	case "IS_FALSE":
@@ -99,7 +102,7 @@ func (rule *Rule) violations(operation string, old, new map[string]any) []FieldE
 				}
 			}
 		case "ENFORCE_VALUE":
-			if action.FieldName != "" && action.Value != nil && !equal(new[action.FieldName], action.Value) {
+			if action.FieldName != "" && action.Value != nil && !is(new[action.FieldName], action.Value, action.Zone) {
 				message := strings.ReplaceAll(action.ErrorMessage, "{{value}}", text(action.Value))
 				add(action.FieldName, message, "This field must be set to "+text(action.Value))
 			}

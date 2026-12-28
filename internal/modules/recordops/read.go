@@ -55,7 +55,7 @@ func (o object) filters(r *platform.Request) ([]records.Filter, error) {
 	return out, nil
 }
 
-// list reads ?search, ?filter (any number), ?sort_by, ?sort_dir, ?page and ?page_size.
+// list reads ?search, ?filter (any number), ?sort_by, ?sort_dir, ?zone, ?page and ?page_size.
 func list(r *platform.Request) (any, error) {
 	o, err := entity(r)
 	if err != nil {
@@ -75,7 +75,7 @@ func list(r *platform.Request) (any, error) {
 		return nil, err
 	}
 	request := records.QueryRequest{
-		Search: param(r, "search"), Filters: filters, SearchFields: o.searchFields(), SortBy: sortBy, SortDir: direction,
+		Search: param(r, "search"), Filters: filters, SearchFields: o.searchFields(), SortBy: sortBy, SortDir: direction, Zone: param(r, "zone"),
 		Page: max(r.Int("page", 1), 1), PageSize: r.Int("page_size", 20), HideArchived: true,
 	}
 	ctx, t := r.Context(), r.Tenant

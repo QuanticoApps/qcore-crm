@@ -25,6 +25,7 @@ type QueryRequest struct {
 	SearchFields []string // default name, else all declared text fields
 	SortBy       string   // default created_at; a link sorts by the linked row's name
 	SortDir      string   // asc or desc; default desc. Empty values come last either way.
+	Zone         string   // whose days a datetime is filtered and sorted by; default UTC
 	Page         int      // from 1
 	PageSize     int      // default 20, max 100
 	HideArchived bool
@@ -97,6 +98,9 @@ func (s *Service) Query(ctx context.Context, entity string, request QueryRequest
 
 // listClauses builds the WHERE and ORDER BY text for a list query.
 func listClauses(ctx context.Context, tx *sql.Tx, entity string, request QueryRequest) (string, []any, string, error) {
+	if _, ok := Zone(request.Zone); !ok {
+		return "", nil, "", fmt.Errorf("unknown time zone %q", request.Zone)
+	}
 	schema, _, err := loadSchemaInTransaction(ctx, tx, entity)
 	if err != nil {
 		return "", nil, "", err
@@ -133,7 +137,7 @@ func listClauses(ctx context.Context, tx *sql.Tx, entity string, request QueryRe
 		if err != nil {
 			return "", nil, "", err
 		}
-		clause, values, err := filter.clause(column)
+		clause, values, err := filter.clause(column, request.Zone)
 		if err != nil {
 			return "", nil, "", err
 		}
@@ -181,6 +185,9 @@ func listClauses(ctx context.Context, tx *sql.Tx, entity string, request QueryRe
 	if expr == FieldCreatedAt || expr == FieldUpdatedAt {
 		// Stored stamps trim trailing zeros; dropping the Z keeps text order true.
 		expr = "rtrim(" + expr + ", 'Z')"
+	}
+	if column.kind == "datetime" {
+		expr = "qcore_moment(" + expr + ", '" + request.Zone + "')"
 	}
 	return where, args, " ORDER BY " + orderBy(expr, column.kind, direction) + ", id ASC", nil
 }

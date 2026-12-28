@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strconv"
 	"time"
+
+	"github.com/fastcrm/qcore/internal/records"
 )
 
 var (
@@ -62,8 +64,7 @@ func fits(kind string, value any) bool {
 		_, err := time.Parse("2006-01-02", text)
 		return err == nil
 	case "datetime":
-		_, err := time.Parse(time.RFC3339, text)
-		return err == nil
+		return records.ValidDatetime(text)
 	}
 	return true
 }

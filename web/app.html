@@ -65,6 +65,8 @@
   td > input[type=date] { height:29px; padding-top:0; padding-bottom:0; } /* a date made its row taller too */
   .timed { display:flex; align-items:center; padding-right:8px; color:#667; }
   .timed input { height:29px; border:0; border-radius:0; background:transparent; color:var(--ink); }
+  .timed .link { white-space:nowrap; font-size:12px; }
+  #dialog .timed input { width:auto; border:1px solid var(--line); border-radius:6px; margin-right:6px; }
   /* A note stays one line in its row. Its whole text shows in #peek while the pointer is on it,
      and .noteedit is the large box it is edited in. Both float over the sheet and move nothing. */
   .note { cursor:text; }
@@ -229,7 +231,7 @@ const STAMPS = [
   { name:"updated_by", label:"Last modified by", type:"varchar", stamp:true },
 ];
 // Every time is stored and sent in UTC, and shown in the time zone chosen under Setup (state.zone), whatever
-// zone this computer is in. A day alone, such as a due date, has no zone and is never put through these.
+// zone this computer is in. A day alone, such as a due date with no time, is the same day in every zone.
 const DAY = { year:"numeric", month:"short", day:"numeric" }, CLOCK = { hour:"numeric", minute:"2-digit", timeZoneName:"short" };
 const inZone = (value, parts) => {
   const at = new Date(value);
@@ -237,6 +239,9 @@ const inZone = (value, parts) => {
 };
 const showTime = value => inZone(value, { ...DAY, ...CLOCK }); // "Dec 23, 2026, 7:14 PM EST"
 const showDay = value => inZone(value, DAY);
+// A Date/time field holds a time, or a day alone ("2026-12-31") when none was given.
+const isDay = value => /^\d{4}-\d\d-\d\d$/.test(value);
+const showDatetime = value => isDay(value) ? new Date(value).toLocaleString([], { ...DAY, timeZone:"UTC" }) : showTime(value);
 // zoneWord is the short name of the zone at that moment, such as EST, or EDT in summer.
 const zoneWord = value => new Intl.DateTimeFormat([], { timeZone:state.zone, timeZoneName:"short" })
   .formatToParts(new Date(value)).find(p => p.type === "timeZoneName").value;
@@ -264,6 +269,9 @@ function useZone(zone) {
   state.zone = zone;
   state.records.forEach((record, i) => restamp(i, record));
   document.querySelectorAll("#sheet .timed").forEach(cell => cell.show());
+  // Days begin elsewhere now, so a list put in order or filtered by them is fetched again, unless a new row is half typed.
+  const timed = name => state.fields.some(f => f.name === name && f.type === "datetime");
+  if (!document.querySelector("#sheet tr.draft") && (timed(sorted()?.field) || state.filters.some(f => timed(f.field)))) guard(() => loadRecords())();
   if (state.tab === "~gmail" && !document.querySelector("#gmail .keys")) guard(() => drawGmail())();
 }
 // restamp shows a row's new "Last modified" after one of its cells is saved.
@@ -271,7 +279,7 @@ function restamp(i, record) {
   const row = document.querySelectorAll("#sheet tbody tr:not(.draft)")[i];
   row?.querySelectorAll(".stamp").forEach(s => s.textContent = stampText(s.dataset.field, record.fields[s.dataset.field]));
 }
-const TYPES = [["varchar","Text"], ["text","Long text"], ["float","Number"], ["currency","Money"], ["date","Date"],
+const TYPES = [["varchar","Text"], ["text","Long text"], ["float","Number"], ["currency","Money"], ["date","Date"], ["datetime","Date/time"],
   ["bool","Yes / No"], ["email","Email"], ["phone","Phone"], ["url","Web address"], ["enum","Choice list"], ["link","Link to another tab"]];
 
 function el(tag, props, ...children) {
@@ -581,6 +589,7 @@ async function fetchRecords(fields) {
   const query = new URLSearchParams({ page:state.page, page_size:50 });
   if (state.search) query.set("search", state.search);
   state.filters.forEach(f => query.append("filter", f.field + ":" + f.value));
+  query.set("zone", state.zone);
   const sort = sorted();
   if (sort) { query.set("sort_by", sort.field); query.set("sort_dir", sort.dir); }
   const [result, found] = await Promise.all([api("GET", "/data/" + tab + "/records?" + query), fields]);
@@ -790,21 +799,43 @@ function editor(field, value, name, commit) {
   if (field.type === "text" || /\n/.test(value ?? "")) return note(field, value ?? "", commit);
   return field.type === "url" || field.type === "varchar" ? web(field, value, commit) : typed(field, value, commit);
 }
-// timed is a cell for a date with a time, typed and shown in the chosen zone, which is named beside it.
-// It saves when it is left: a browser reports every key typed into the year as a change.
+// timed is a cell for a Date/time: a day and, once one is added, a time, typed and shown in the chosen zone, which
+// is named beside it. It saves when it is left: a browser reports every key typed into the year as a change.
 function timed(value, commit) {
-  const box = el("input", { type:"datetime-local" }), zone = el("small");
-  const cell = el("span", { className:"timed" }, box, zone);
-  cell.show = () => { box.value = value ? clockText(value) : ""; zone.textContent = zoneWord(value || Date.now()); };
-  cell.show();
-  box.onkeydown = e => { if (e.key === "Enter") box.blur(); };
-  box.onblur = () => {
-    if (box.validity.badInput) return cell.show(); // half a date is not a time
-    if (box.value === (value ? clockText(value) : "")) return;
-    value = box.value ? fromClock(box.value) : null;
-    cell.show();
-    commit(value);
+  const day = el("input", { type:"date", ariaLabel:"Day" }), time = el("input", { type:"time", ariaLabel:"Time" }), zone = el("small");
+  const add = el("button", { type:"button", className:"link", textContent:"Add time" });
+  const drop = el("button", { type:"button", className:"link", textContent:"✕", title:"Remove the time", ariaLabel:"Remove the time" });
+  const cell = el("span", { className:"timed" }, day, time, zone, drop, add);
+  const parts = () => !value ? ["", ""] : isDay(value) ? [value, ""] : clockText(value).split("T");
+  // draw shows the time box when there is a time or one is being given, and offers one once there is a day.
+  const draw = open => {
+    time.hidden = zone.hidden = drop.hidden = !open;
+    add.hidden = open || !day.value;
+    if (open) zone.textContent = zoneWord(day.value ? fromClock(day.value + "T" + (time.value || "12:00")) : Date.now());
   };
+  cell.show = () => { [day.value, time.value] = parts(); draw(!!time.value); };
+  // read is what the boxes hold: a time, a day alone, or null. Half a date or half a time is refused.
+  cell.read = () => {
+    if (day.validity.badInput || time.validity.badInput) throw new Error("Finish the date and time.");
+    if (!day.value) return null;
+    const [oldDay, oldTime] = parts();
+    if (day.value === oldDay && time.value === oldTime) return value; // seconds a box does not show are kept
+    return time.value ? fromClock(day.value + "T" + time.value) : day.value;
+  };
+  const leave = () => {
+    let next = value ?? null;
+    try { next = cell.read(); } catch { if (!cell.closest("#sheet")) return; } // half a date: a form says so, the sheet puts the old one back
+    const changed = next !== (value ?? null);
+    value = next;
+    cell.show();
+    if (changed) commit(value);
+  };
+  cell.show();
+  day.oninput = time.oninput = () => draw(!time.hidden);
+  add.onclick = () => { time.hidden = false; time.focus(); draw(true); }; // hiding the button first would leave the cell
+  drop.onclick = () => { time.value = ""; draw(false); leave(); };
+  day.onkeydown = time.onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
+  cell.addEventListener("focusout", e => { if (!cell.contains(e.relatedTarget)) leave(); });
   return cell;
 }
 // typed is a cell that is typed in where it sits.
@@ -1027,7 +1058,7 @@ $("filterbtn").onclick = () => {
     if (f.type === "enum" && f.options) value = options([["", "(empty)"], ...f.options.map(o => [o, o])], f.options[0]);
     else if (f.type === "bool") value = options([["true", "Yes"], ["false", "No"]]);
     else if (f.type === "date") value = el("input", { type:"date" });
-    else if (f.type === "datetime") value = el("input", { type:"datetime-local" });
+    else if (f.type === "datetime") value = timed(null, () => {});
     else if (f.type === "link") value = null;
     else value = el("input", { placeholder: NUMBERS.includes(f.type) ? "A number" : "Text it contains; leave empty for rows without one" });
     if (value) value.id = "filtervalue";
@@ -1041,11 +1072,11 @@ $("filterbtn").onclick = () => {
   ask("Filter " + tabLabel(), [el("div", { textContent:"Show only the rows where:" }), row("Field", which), holder], async () => {
     const f = fields.find(x => x.name === which.value);
     if (f.type === "link") throw new Error("Press the button above to choose the " + f.label.toLowerCase() + ".");
-    const text = value.tagName === "SELECT" ? value.selectedOptions[0].textContent : value.value.trim();
-    if (f.type === "datetime" && text) {
-      const at = fromClock(text);
-      return setFilter(f.name, at, f.label + ": " + showTime(at));
+    if (f.type === "datetime") {
+      const at = value.read();
+      return setFilter(f.name, at || "", f.label + ": " + (at ? showDatetime(at) : "(empty)"));
     }
+    const text = value.tagName === "SELECT" ? value.selectedOptions[0].textContent : value.value.trim();
     await setFilter(f.name, value.value.trim(), f.label + ": " + (text || "(empty)"));
   }, "Filter");
 };
@@ -1170,7 +1201,8 @@ const orNull = input => input.value.trim() === "" ? null : Number(input.value);
 function editField(field) {
   const label = el("input", { id:"editlabel", value:field.label });
   const [requiredRow, required] = tick("Must be filled in", field.is_required);
-  const fallback = el("input", { value: field.default_value ?? "" });
+  const clock = field.type === "datetime";
+  const fallback = clock ? timed(field.default_value, () => {}) : el("input", { value: field.default_value ?? "" });
   const choices = el("input", { value: (field.options || []).join(", ") });
   const number = value => el("input", { type:"number", step:"any", value: value ?? "" });
   const min = number(field.min_value), max = number(field.max_value), length = number(field.max_length);
@@ -1181,7 +1213,7 @@ function editField(field) {
   if (field.type !== "link") inputs.push(row("Value on new rows", fallback));
   ask("Edit field", inputs, async () => {
     const change = { label: label.value.trim(), is_required: required.checked };
-    if (field.type !== "link") change.default_value = fallback.value.trim() || null;
+    if (field.type !== "link") change.default_value = (clock ? fallback.read() : fallback.value.trim()) || null;
     if (field.type === "enum") change.options = split(choices.value);
     if (NUMBERS.includes(field.type)) Object.assign(change, { min_value: orNull(min), max_value: orNull(max) });
     if (["varchar", "text"].includes(field.type)) change.max_length = orNull(length);
@@ -1289,7 +1321,7 @@ function operatorsFor(type) {
   if (type === "bool") return ["IS_TRUE", "IS_FALSE"];
   const list = ["EQUALS", "NOT_EQUALS", "IS_EMPTY", "IS_NOT_EMPTY"];
   if (NUMBERS.includes(type)) list.push("GREATER_THAN", "LESS_THAN");
-  else if (type !== "date" && type !== "link") list.push("CONTAINS");
+  else if (type !== "date" && type !== "datetime" && type !== "link") list.push("CONTAINS");
   return list;
 }
 const THEN = [["REQUIRE_VALUE", "a field must be filled in"], ["BLOCK_SAVE", "stop the save"],
@@ -1299,6 +1331,7 @@ const THEN = [["REQUIRE_VALUE", "a field must be filled in"], ["BLOCK_SAVE", "st
 function valueInput(field, value) {
   if (field.type === "bool") return options([["true", "ticked"], ["false", "not ticked"]], String(value ?? true));
   if (field.type === "enum" && field.options) return options(field.options.map(o => [o, o]), value);
+  if (field.type === "datetime") return timed(value, () => {});
   const type = field.type === "date" ? "date" : NUMBERS.includes(field.type) ? "number" : "text";
   return el("input", { type, value: value ?? "", step: type === "number" ? "any" : undefined });
 }
@@ -1308,17 +1341,24 @@ function readValue(field, input) {
     if (input.value.trim() === "") throw new Error("Give a number.");
     return Number(input.value);
   }
+  if (field.type === "datetime") {
+    const at = input.read();
+    if (!at) throw new Error("Give a date.");
+    return at;
+  }
   return input.value;
 }
+// valueText is how a value a rule names reads.
+const valueText = (name, value) => state.fields.some(f => f.name === name && f.type === "datetime") ? showDatetime(value) : value;
 
 function sentence(rule) {
   const when = rule.conditions.map(c => labelOf(c.field_name) + " " + (WHEN[c.operator] || c.operator.toLowerCase().replaceAll("_", " "))
-    + (NO_VALUE.includes(c.operator) ? "" : " " + (c.values || [c.value]).join(", "))).join(rule.condition_logic === "OR" ? " or " : " and ");
+    + (NO_VALUE.includes(c.operator) ? "" : " " + (c.values || [c.value]).map(v => valueText(c.field_name, v)).join(", "))).join(rule.condition_logic === "OR" ? " or " : " and ");
   const then = rule.actions.map(a => ({
     REQUIRE_VALUE: () => a.fields.map(labelOf).join(", ") + " must be filled in",
     BLOCK_SAVE: () => "the save is stopped",
     LOCK_FIELDS: () => a.fields.map(labelOf).join(", ") + " cannot be changed",
-    ENFORCE_VALUE: () => labelOf(a.field_name) + " must be " + a.value,
+    ENFORCE_VALUE: () => labelOf(a.field_name) + " must be " + valueText(a.field_name, a.value),
   })[a.type]()).join("; ");
   return (when ? "If " + when + ", " : "Always: ") + then;
 }
@@ -1393,12 +1433,14 @@ function editRule(rule) {
     if (whenField.value) {
       const c = { field_name:whenField.value, operator:operator.value };
       if (!NO_VALUE.includes(c.operator)) c.value = readValue(byName(c.field_name), whenInput);
+      if (isDay(c.value)) c.zone = state.zone; // the day is one of this zone's
       conditions.push(c);
     }
     const act = { type:thenType.value, error_message:message.value.trim() };
     if (act.type === "ENFORCE_VALUE") {
       act.field_name = thenField.value;
       act.value = readValue(byName(thenField.value), thenInput);
+      if (isDay(act.value)) act.zone = state.zone;
     } else if (act.type !== "BLOCK_SAVE") act.fields = [thenField.value];
     await api(rule ? "PATCH" : "POST", rulesPath() + (rule ? "/" + rule.id : ""),
       { name:name.value.trim(), trigger_on_create:onCreate.checked, trigger_on_update:onUpdate.checked, conditions, actions:[act] });
@@ -1844,7 +1886,7 @@ async function drawAccount(made) {
       el("section", {}, zone,
         el("p", {}, "Times on the screens are shown in this zone, and times you type are read in it. It is now ",
           el("strong", { id:"zonenow", textContent:showTime(Date.now()) }), "."),
-        el("p", { textContent:"A due date is a day with no time, so it is the same day in every zone. This choice is for your account, on every device. " +
+        el("p", { textContent:"A date with no time is the same day in every zone. This choice is for your account, on every device. " +
           "The export, and programs that use a key, get times in UTC." }))),
     group("signin", "Your sign-in", false, [],
       section("Password", el("button", { id:"changepw", textContent:"Change password", onclick:changePassword }),

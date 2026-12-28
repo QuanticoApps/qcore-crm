@@ -21,6 +21,8 @@ func object(about string) map[string]any {
 var (
 	tab = text(`a tab's name from list_tabs, such as "contacts"`)
 	id  = text("the row's id")
+
+	datetimes = `a datetime is a day alone ("2026-12-31") or a time with its zone ("2026-12-31T17:00:00-05:00")`
 )
 
 var tools = []tool{
@@ -37,10 +39,10 @@ var tools = []tool{
 	{name: "get_row", about: "Read one row.", method: "GET", path: "/data/{tab}/records/{id}",
 		arguments: map[string]any{"tab": tab, "id": id}, required: []string{"tab", "id"}},
 	{name: "create_row", about: "Add a row.", method: "POST", path: "/data/{tab}/records", body: "values",
-		arguments: map[string]any{"tab": tab, "values": object("field name to value")},
+		arguments: map[string]any{"tab": tab, "values": object("field name to value; " + datetimes)},
 		required:  []string{"tab", "values"}},
 	{name: "update_row", about: "Change some of a row's values.", method: "PATCH", path: "/data/{tab}/records/{id}", body: "values",
-		arguments: map[string]any{"tab": tab, "id": id, "values": object("field name to new value")},
+		arguments: map[string]any{"tab": tab, "id": id, "values": object("field name to new value; " + datetimes)},
 		required:  []string{"tab", "id", "values"}},
 	{name: "delete_row", about: "Delete a row. Ask the person first.", method: "DELETE", path: "/data/{tab}/records/{id}",
 		arguments: map[string]any{"tab": tab, "id": id}, required: []string{"tab", "id"}},

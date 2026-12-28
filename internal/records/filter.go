@@ -14,7 +14,8 @@ type queryColumn struct {
 
 // Filter keeps the rows whose field has the value. Text matches when it
 // contains the value, whatever the case; choices, links, dates, numbers,
-// ticks and the id must equal it. An empty value keeps the rows without one.
+// ticks and the id must equal it. For a datetime a day alone keeps every row of
+// that day, with a time or without. An empty value keeps the rows without one.
 type Filter struct {
 	Field string
 	Value string
@@ -22,8 +23,9 @@ type Filter struct {
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// clause is the SQL for one filter over the column it names.
-func (f Filter) clause(column queryColumn) (string, []any, error) {
+// clause is the SQL for one filter over the column it names. Days begin and
+// end by the zone.
+func (f Filter) clause(column queryColumn, zone string) (string, []any, error) {
 	switch {
 	case f.Value == "":
 		return "COALESCE(CAST(" + column.expr + " AS TEXT), '') = ''", nil, nil
@@ -42,7 +44,15 @@ func (f Filter) clause(column queryColumn) (string, []any, error) {
 			return "", nil, fmt.Errorf("filter on %s must be a number", f.Field)
 		}
 		return column.expr + " = ?", []any{number}, nil
-	case column.kind == "enum" || column.kind == "link" || column.kind == "date" || column.kind == "datetime" || column.expr == "id":
+	case column.kind == "datetime":
+		if !ValidDatetime(f.Value) {
+			return "", nil, fmt.Errorf("filter on %s must be a day, or a time with its zone", f.Field)
+		}
+		if IsDay(f.Value) {
+			return "qcore_day(" + column.expr + ", ?) = ?", []any{zone, f.Value}, nil
+		}
+		return "qcore_moment(" + column.expr + ", ?) = ?", []any{zone, momentOf(f.Value, zone)}, nil
+	case column.kind == "enum" || column.kind == "link" || column.kind == "date" || column.expr == "id":
 		return column.expr + " = ?", []any{f.Value}, nil
 	}
 	return column.expr + ` LIKE ? ESCAPE '\'`, []any{"%" + likeEscaper.Replace(f.Value) + "%"}, nil
