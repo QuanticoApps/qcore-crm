@@ -309,7 +309,7 @@ func TestTasksAreBuiltIn(t *testing.T) {
 	}
 	c.do("POST", tasks, map[string]any{"due_date": "2030-01-31"}, 400)
 	c.do("POST", tasks, map[string]any{"name": "Bad", "status": "Someday"}, 400)
-	c.do("PATCH", tasks+"/"+task["id"].(string), map[string]any{"status": "Done"}, 200)
+	c.do("PATCH", tasks+"/"+task["id"].(string), map[string]any{"status": "Completed"}, 200)
 	c.do("DELETE", c.base+"/admin/objects/tasks", nil, 403)
 
 	// Deleting the account leaves the task, without its link.
@@ -394,7 +394,7 @@ func TestListsFilterByField(t *testing.T) {
 	if got := total("contacts", "filter=account_id:"+atlas); got != 1 {
 		t.Errorf("contacts of Atlas Accounting = %d", got)
 	}
-	if got := total("tasks", "filter=status:Open"); got != 3 {
+	if got := total("tasks", "filter=status:Open"); got != 4 {
 		t.Errorf("open tasks = %d", got)
 	}
 	c.do("GET", c.base+"/data/accounts/records?filter=nope:1", nil, 400)

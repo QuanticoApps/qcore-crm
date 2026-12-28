@@ -85,6 +85,8 @@ Give `contact_id`, `account_id` or both; a contact alone brings its own account.
 
 **Due dates:** a task's `due_date` was a `date` up to version 8 and is a `datetime` from version 9. Days sent and stored before stay as they are. The type changes when the screens are first opened after the update.
 
+**Tasks:** from version 11 a task has a `type`, `Email`, `Event` or `Task` (the default), and its `status` is `Open` (the default) or `Completed`, beside any choices the owner added. Moving a task to `Completed` sets `completed_at` to that moment; any other status clears it. It is read-only: sending another value is refused. The update changed earlier tasks: `Done` became `Completed`, with no `completed_at` as the time was never kept, and `In Progress` became `Open`. Sending either old word is now refused with 400. Rules that name `Done` name `Completed` now. A rule that names `In Progress` is turned off, and its name says so, because it would otherwise hold for every open task.
+
 **Whose day:** sorting and filtering by a `datetime` count days in UTC. Add `&zone=America/New_York` to count them in another zone. A day with no time comes before the times of that day.
 
 **Field settings:** `is_required`, `default_value`, `options`, `min_value`, `max_value`, `max_length`, `pattern`.

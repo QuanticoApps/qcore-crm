@@ -72,12 +72,14 @@ type App struct {
 	jobs           []*job
 	authenticate   Authenticator
 	setups         []func(context.Context, *Tenant) error
+	steps          []step
 	objectWatchers []func(context.Context, *Tenant, ObjectEvent) error
 	fieldGuards    []FieldGuard
 	renamers       []Renamer
 
 	mutex    sync.Mutex
 	prepared map[string]*records.Service
+	behind   map[string]error // tenants whose stored data is not up to date
 	global   *rstore.Store
 }
 
@@ -90,7 +92,9 @@ func New(manager *tenant.Manager, config Config, modules ...Module) (*App, error
 		Config: config, Manager: manager, mux: http.NewServeMux(),
 		badTokens: NewLimiter(time.Minute),
 		prepared:  map[string]*records.Service{},
+		behind:    map[string]error{},
 	}
+	app.TenantTables(`CREATE TABLE IF NOT EXISTS m_platform_steps (name TEXT PRIMARY KEY)`)
 	for _, module := range modules {
 		module(app)
 	}
@@ -128,6 +132,17 @@ func (a *App) OnSetup(fn func(context.Context, *Tenant) error) { a.setups = appe
 
 // Setup installs the standard CRM: objects and every module's defaults.
 func (a *App) Setup(ctx context.Context, t *Tenant) error {
+	if err := a.setUp(ctx, t); err != nil {
+		return err
+	}
+	late := a.takeSteps(ctx, t)
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	a.behind[t.ID] = late
+	return nil
+}
+
+func (a *App) setUp(ctx context.Context, t *Tenant) error {
 	for _, setup := range a.setups {
 		if err := setup(ctx, t); err != nil {
 			return err
@@ -219,7 +234,9 @@ func (a *App) Tenant(ctx context.Context, id string) (*Tenant, error) {
 			service.Use(build(t))
 		}
 		a.prepared[id] = service
+		a.behind[id] = a.catchUp(ctx, t)
 	}
+	t.Behind = a.behind[id]
 	return t, nil
 }
 

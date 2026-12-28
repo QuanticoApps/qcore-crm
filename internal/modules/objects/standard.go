@@ -11,9 +11,10 @@ import (
 )
 
 // standardObject is one of the built-in objects. Fields are
-// "name:Label:type[:extra]"; "!" after the type marks it required and extra is
-// a lookup target or |-separated options, the first being the default; options
-// that start with "|" have no default.
+// "name:Label:type[:extra]"; "!" after the type marks it required and "~"
+// read-only, kept by the CRM itself. extra is a lookup target or |-separated
+// options, the default being the one marked "*", else the first; options that
+// start with "|" have no default.
 type standardObject struct {
 	name, label, plural, display string
 	search                       []string
@@ -57,26 +58,39 @@ func standardObjects() []standardObject {
 				address("billing_address_", "Billing "), address("shipping_address_", "Shipping ")),
 		},
 		{
-			// A to-do list for follow-ups. Mail is filed on contacts and accounts, never here.
+			// A to-do list for follow-ups. A record hook stamps completed_at.
 			name: "tasks", label: "Task", plural: "Tasks", display: "name", search: []string{"name"},
-			fields: []string{"name:Subject:varchar!", "status:Status:enum:Open|In Progress|Done", "due_date:Due Date:datetime",
+			fields: []string{"name:Subject:varchar!", "type:Type:enum:" + TypeEmail + "|" + TypeEvent + "|*" + TypeTask,
+				"status:Status:enum:" + StatusOpen + "|" + StatusCompleted, "due_date:Due Date:datetime", "completed_at:Completed:datetime~",
 				"account_id:Account:link:accounts", "contact_id:Contact:link:contacts", "description:Description:text"},
 		},
 	}
 }
 
+// What a task is, and where it stands. Every task has one of each, unless its
+// owner added choices.
+const (
+	TypeEmail, TypeEvent, TypeTask = "Email", "Event", "Task"
+	StatusOpen, StatusCompleted    = "Open", "Completed"
+)
+
 func (s standardObject) definitions() []Field {
 	out := []Field{}
 	for i, spec := range s.fields {
 		parts := strings.Split(spec, ":")
-		f := systemField(s.name, parts[0], parts[1], strings.TrimSuffix(parts[2], "!"), i+1)
-		f.IsReadOnly, f.IsRequired = false, strings.HasSuffix(parts[2], "!")
+		f := systemField(s.name, parts[0], parts[1], strings.TrimRight(parts[2], "!~"), i+1)
+		f.IsReadOnly, f.IsRequired = strings.HasSuffix(parts[2], "~"), strings.HasSuffix(parts[2], "!")
 		switch {
 		case len(parts) > 3 && f.Type == "enum":
 			f.Options = strings.Split(parts[3], "|")
 			f.DefaultValue = flexString(f.Options[0])
 			if f.Options[0] == "" {
 				f.Options = f.Options[1:]
+			}
+			for i, option := range f.Options {
+				if name, marked := strings.CutPrefix(option, "*"); marked {
+					f.Options[i], f.DefaultValue = name, flexString(name)
+				}
 			}
 		case len(parts) > 3:
 			f.LinkEntity = parts[3]
@@ -92,6 +106,7 @@ func (s standardObject) definitions() []Field {
 // to a field it finds is to give a built-in field the type it has since got: a
 // text field that became a choice list, keeping every value the records hold as
 // a choice, and a date that may now have a time, whose days stay as they are.
+// Rows may also hold every choice a built-in list has since got.
 func (m *module) install(ctx context.Context, t *platform.Tenant) error {
 	m.writes.Lock()
 	defer m.writes.Unlock()
@@ -119,6 +134,10 @@ func (m *module) install(ctx context.Context, t *platform.Tenant) error {
 			converts := found && !old.IsCustom &&
 				(f.Type == "enum" && textual(old.Type) || f.Type == "datetime" && old.Type == "date")
 			if found && !converts {
+				known := schema.Fields[f.Name]
+				if !old.IsCustom && known.Type == "enum" && slices.ContainsFunc(f.Options, func(option string) bool { return !slices.Contains(known.Options, option) }) {
+					typed = append(typed, f)
+				}
 				continue
 			}
 			if converts {

@@ -41,14 +41,14 @@ var sampleContacts = []struct {
 // sampleTasks name their account by its place in sampleAccounts and their
 // contact by its place in sampleContacts (-1 for none); due counts days from today.
 var sampleTasks = []struct {
-	subject, status       string
+	subject, kind, status string
 	due, account, contact int
 }{
-	{"Send the spring price list", "Open", 2, 0, 0},
-	{"Call about the catering order", "In Progress", 1, 1, 1},
-	{"Book a product demo", "Open", 5, 3, 2},
-	{"Follow up on the proposal", "Open", 7, 5, -1},
-	{"Sign the referral agreement", "Done", -3, 6, 4},
+	{"Send the spring price list", "Task", "Open", 2, 0, 0},
+	{"Call about the catering order", "Task", "Open", 1, 1, 1},
+	{"Product demo", "Event", "Open", 5, 3, 2},
+	{"Follow up on the proposal", "Task", "Open", 7, 5, -1},
+	{"Sign the referral agreement", "Task", "Completed", -3, 6, 4},
 }
 
 // offerSamples gives a CRM its sample rows the first time it is set up, and
@@ -117,7 +117,7 @@ func writeSamples(ctx context.Context, t *platform.Tenant, tabs map[string]objec
 			}
 		}
 		for _, task := range sampleTasks {
-			fields := map[string]any{"name": task.subject, "status": task.status, "account_id": accounts[task.account],
+			fields := map[string]any{"name": task.subject, "type": task.kind, "status": task.status, "account_id": accounts[task.account],
 				"due_date": time.Now().AddDate(0, 0, task.due).Format(time.DateOnly)}
 			if task.contact >= 0 {
 				fields["contact_id"] = contacts[task.contact]
