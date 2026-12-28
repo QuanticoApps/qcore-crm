@@ -1,6 +1,10 @@
 """Stands in for what the CRM talks to on Railway: python3 fake_railway.py <port> <folder>
 GET /versions is GitHub's public list of versions: the file "versions" in the
-folder, or a refusal when there is none.
+folder, or a refusal when there is none: GitHub's limit, used up for an hour.
+GET /branch is what git is told of the public repository: its main line is at the
+change in the file "head", or a refusal when there is none.
+GET /file/<change> is that change's versions.txt: the file "number".
+Each GET is noted in the file "asked".
 POST is Railway's API. It takes the token rail-token, as a project token when a
 file "project-token" is there and as a workspace token otherwise. The token
 elsewhere-token is a project token of another project. A deploy adds
@@ -9,6 +13,7 @@ reason not to. How a deploy stands is read from the file "status"."""
 import json
 import os
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 FOLDER = sys.argv[2]
@@ -23,15 +28,26 @@ def read(name):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, status, body):
+    def reply(self, status, body, headers={}):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        for name, value in headers.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body.encode())
 
     def do_GET(self):
-        versions = read("versions")
-        self.reply(200 if versions else 403, versions or "{}")
+        with open(os.path.join(FOLDER, "asked"), "a") as record:
+            record.write(self.path + "\n")
+        body = read("versions")
+        if self.path.startswith("/branch"):
+            head = read("head").strip()
+            body = head and "001e# service=git-upload-pack\n00000032%s HEAD\n003d%s refs/heads/main\n0000" % (head, head)
+        elif self.path.startswith("/file/"):
+            body = read("number")
+        if body:
+            return self.reply(200, body)
+        self.reply(403, "{}", {"X-RateLimit-Limit": "60", "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 3600)})
 
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))

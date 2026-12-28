@@ -150,6 +150,7 @@ func (d *deployer) status(id string) (string, error) {
 type deployed struct {
 	SHA    string    `json:"sha"`
 	Tree   string    `json:"tree"`
+	Number int       `json:"number"` // 0 when it was not known
 	Title  string    `json:"title"`
 	ID     string    `json:"id"`      // the deploy at Railway
 	At     time.Time `json:"at"`      // when it was asked for
@@ -203,6 +204,9 @@ func (r *railway) resume() {
 	switch {
 	case last.SHA != "" && !last.Result.ok() && r.is(last):
 		time.Sleep(r.settle)
+		if r.brought(last) {
+			last.Tree = r.tree // still known by it after a deploy with another id
+		}
 		// An older server may have noted a merge's title. This one is what that
 		// merge brought, so it can name itself.
 		name := last.Title
@@ -217,9 +221,15 @@ func (r *railway) resume() {
 
 func (r *Result) ok() bool { return r != nil && r.OK }
 
-// is says whether this server is what that deploy was to bring.
+// is says whether this server is what that deploy was to bring. The server that
+// asked had a lower number.
 func (r *railway) is(d deployed) bool {
-	return d.SHA == r.sha || r.tree != "" && d.Tree == r.tree || d.ID != "" && d.ID == r.deployment
+	return r.brought(d) || d.Number > 0 && d.Number == number
+}
+
+// brought says so by what no other program shares.
+func (r *railway) brought(d deployed) bool {
+	return d.SHA != "" && d.SHA == r.sha || r.tree != "" && d.Tree == r.tree || d.ID != "" && d.ID == r.deployment
 }
 
 // update asks Railway for the newest version. How that went is told in what
@@ -236,7 +246,7 @@ func (r *railway) update(now time.Time) error {
 	}
 	r.checkNow(now) // the newest may be newer than the last look found
 	r.mu.Lock()
-	newest, waiting, name := r.newest, r.seen.Newer != nil, ""
+	target, waiting, name := r.newest, r.seen.Newer != nil, ""
 	if waiting {
 		name = r.seen.Newer.Title
 	}
@@ -244,8 +254,8 @@ func (r *railway) update(now time.Time) error {
 	if !waiting {
 		return errors.New("no newer version is known")
 	}
-	last := deployed{SHA: newest.SHA, Tree: newest.Commit.Tree.SHA, Title: name, At: now}
-	id, err := deployer.deploy(newest.SHA)
+	last := deployed{SHA: target.sha, Tree: target.tree, Number: target.number, Title: name, At: now}
+	id, err := deployer.deploy(target.sha)
 	if err != nil {
 		if errors.As(err, new(refused)) {
 			message := "Not updated: Railway refused, and said: " + err.Error()

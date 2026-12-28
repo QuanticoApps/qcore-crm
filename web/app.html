@@ -1790,7 +1790,10 @@ function railwayUpdate(v, when, lastLooked, check, send) {
   const key = v.railway_key, updating = v.asked === "update";
   const facts = version => [version.number && "Version " + version.number, version.date && when(version.date), version.id].filter(Boolean).join(" · ");
   const name = version => [el("strong", { textContent:version.title || version.id }), el("br"), el("small", { textContent:facts(version) })];
-  const failed = v.look_failed && "Last tried " + when(v.look_failed) + ". " + lastLooked + " The CRM keeps trying by itself.";
+  const failed = v.look_failed && [
+    v.look_wait ? "GitHub limits how often one internet address may ask, and this CRM may share its address with others on Railway. GitHub asked to wait until " + when(v.look_wait) + "." : v.look_why,
+    v.next_look && "The CRM tries again by itself at about " + when(v.next_look) + "." + (v.look_wait ? " Check now cannot make it sooner." : ""),
+    "Last tried " + when(v.look_failed) + ".", lastLooked].filter(Boolean).join(" ");
   let update = null;
   if (v.newer && v.can_update && !updating) {
     update = el("button", { type:"button", className:"primary", id:"updatenow", textContent:"Update" });

@@ -509,6 +509,36 @@ call "$RB/v1/version" | grep -c '"can_update":true' >/dev/null && fail "an updat
 told auto False
 grep -rq rail-token "$R/data" && fail "a removed Railway key is still in the data folder"
 echo "a Railway key pasted under Setup is checked, works at once and after a start, and is in no answer, log or export"
+# GitHub's list refuses, its limit used up. The two other addresses still tell the newer version, by number.
+NEXT=$((NUMBER + 1)); NEWEST=2222222222222222222222222222222222222222
+rm -r "$R/data" "$R/versions" "$R/deploys"; mkdir "$R/data"; : >"$R/log"; echo BUILDING >"$R/status"
+echo "$NEWEST" >"$R/head"; printf '%s Do a new thing\n%s Older\n' "$NEXT" "$NUMBER" >"$R/number"
+GITHUB=(QCORE_VERSION_BRANCH_URL="http://127.0.0.1:$FAKE_RAIL/branch" QCORE_VERSION_FILE_URL="http://127.0.0.1:$FAKE_RAIL/file/{sha}")
+on_railway 1 RAILWAY_DEPLOYMENT_ID=d1 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token "${GITHUB[@]}"
+AUTH="Authorization: Bearer $(curl -sf "$RB/v1/auth/login" -d "{\"email\":\"rail@ourco.com\",\"password\":\"$(sed -n 's/^Temporary password: //p' "$R/log")\"}" | json access_token)"
+told newer.title "Version $NEXT: Do a new thing"
+call "$RB/v1/version" | grep -q look_failed && fail "a look that worked without GitHub's list is told as failed"
+call "$RB/v1/update/auto" -d '{"on":true}' >/dev/null
+[ ! -e "$R/deploys" ] || fail "a program that may be a changed copy was replaced by itself"
+call "$RB/v1/update/auto" -d '{"on":false}' >/dev/null
+[ "$(press)" = 200 ] || fail "a press found without GitHub's list was not taken"
+told asked update
+[ "$(cat "$R/deploys")" = "$NEWEST" ] || fail "Railway was not asked for the version found without GitHub's list"
+on_railway 2 RAILWAY_DEPLOYMENT_ID=d2 QCORE_RAILWAY_API="$API" QCORE_RAILWAY_TOKEN=rail-token "${GITHUB[@]}"
+sleep 20
+told result.message "Updated to: Version $NEXT: Do a new thing"
+told sure True
+# Every way refuses: why and until when are told, and a press asks GitHub nothing.
+rm "$R/head"
+on_railway 1 "${GITHUB[@]}"
+for _ in $(seq 1 50); do call "$RB/v1/version" | grep -q look_wait && break; sleep 0.1; done
+call "$RB/v1/version" | grep -q '"look_wait".*"next_look"' || fail "until when GitHub asked to wait is not told: $(call "$RB/v1/version")"
+grep -q 'could not look for a newer version: .*403 Forbidden, limit 60, left 0; not asking again before' "$R/log" || fail "the log does not say why a look failed"
+before=$(wc -l <"$R/asked")
+sleep 10
+call "$RB/v1/update" -d '{"what":"look"}' | grep -q look_wait || fail "a press hides that GitHub asked to wait"
+[ "$(wc -l <"$R/asked")" = "$before" ] || fail "a press asked GitHub again though it asked to wait"
+echo "a newer version is found and brought in while GitHub's list refuses; when every way does, the reason is told and GitHub is left alone"
 echo "a press on Railway asks for the newest version, and success is told only by the newer version itself"
 echo "with the switch on, Railway is asked once for each version"
 
