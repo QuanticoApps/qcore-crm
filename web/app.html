@@ -137,6 +137,13 @@
   #panel .wrong { color:#b42318; }
   #panel .wrong:empty { display:none; }
   #gmail, #unfiled { padding:18px; max-width:620px; }
+  /* Which tasks the Tasks tab lists. */
+  #views { display:inline-flex; }
+  #views button { border-radius:0; margin-left:-1px; }
+  #views button:first-child { border-radius:5px 0 0 5px; }
+  #views button:last-child { border-radius:0 5px 5px 0; }
+  #views button.on { background:var(--head); font-weight:600; }
+  #views[hidden] { display:none; }
   #gmail section { border:1px solid var(--line); border-radius:6px; padding:12px; margin:12px 0; }
   #gmail label { display:block; margin:6px 0; }
   #gmail ol { padding-left:22px; }
@@ -202,6 +209,7 @@
   <div id="toolbar">
     <strong id="title"></strong>
     <span class="records">
+      <span id="views" role="group" aria-label="Which tasks to show" hidden></span>
       <input id="search" type="search" placeholder="Search">
       <button id="filterbtn">Filter</button>
       <span id="filters"></span>
@@ -229,13 +237,21 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const store = { get: k => localStorage.getItem("crm." + k), set: (k, v) => localStorage.setItem("crm." + k, v) };
-const state = { skipped:0, unfiled:0, keeping:false, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{}, zone:"America/New_York" };
+const state = { skipped:0, unfiled:0, keeping:false, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], view:"", links:{}, zone:"America/New_York" };
 
 // The columns shown until "All columns" is ticked.
 const SHORT = {
   accounts: ["name", "type", "domain", "website", "phone", "industry"],
   contacts: ["first_name", "last_name", "email", "phone", "account_id", "title"],
 };
+// The Tasks tab holds the emails too, so it lists one kind at a time, or both. "off" names the columns that say nothing
+// for that kind: they show once they are chosen under Columns. The choice is remembered in this browser.
+const VIEWS = {
+  todo: { label:"Tasks and events", query:["not", "type:Email"], off:["email_from", "email_to"] },
+  emails: { label:"Emails", query:["filter", "type:Email"], off:["type", "due_date"], sort:{ field:"completed_at", dir:"desc" } },
+  all: { label:"All", off:["email_from", "email_to"] },
+};
+const view = () => state.tab === "tasks" ? VIEWS[state.view] : null;
 const HIDDEN = new Set(["id", "created_at", "updated_at", "created_by", "updated_by"]);
 // What the CRM itself keeps on every row of every tab. Never typed in: the server sets them on each save.
 // The two dates show last on every tab; "Last modified by" stays off until it is asked for, as one person uses the CRM.
@@ -576,9 +592,12 @@ const countSkipped = async () => setSkipped((await api("GET", "/google/skipped")
 
 // openTab shows a tab, with filters already on when it is opened from another tab's row.
 async function openTab(name, filters = []) {
-  Object.assign(state, { tab:name, page:1, search:"", filters, records:[], fields:[] });
+  // Opened from another tab's row, the tasks are all the ones linked to it.
+  const kind = filters.length ? "all" : store.get("taskview") in VIEWS ? store.get("taskview") : "todo";
+  Object.assign(state, { tab:name, page:1, search:"", filters, view:kind, records:[], fields:[] });
   $("search").value = "";
   drawFilters();
+  drawViews();
   $("sheet").replaceChildren(); // the last tab's rows never sit under this tab's name
   $("panel").hidden = true;
   say("");
@@ -595,6 +614,20 @@ async function openTab(name, filters = []) {
   $("addrow").textContent = "Add " + object.label;
   // The fields are asked for beside the rows, not before them.
   await loadRecords(api("GET", "/metadata/objects/" + name + "/fields"));
+}
+
+// drawViews shows which tasks the Tasks tab lists, and lists others at a click.
+function drawViews() {
+  $("views").hidden = state.tab !== "tasks";
+  $("views").replaceChildren(...Object.entries(VIEWS).map(([name, { label }]) =>
+    el("button", { type:"button", textContent:label, className: state.view === name ? "on" : "", ariaPressed: String(state.view === name),
+      onclick: guard(async () => { store.set("taskview", name); await showView(name); }) })));
+}
+async function showView(name) {
+  Object.assign(state, { view:name, page:1 });
+  drawViews();
+  await loadRecords();
+  $("sheet").scrollTo(0, 0); // other columns, from the first one
 }
 
 // openRow opens a tab filtered down to one row, by its id.
@@ -621,7 +654,8 @@ async function fetchRecords(fields) {
   if (state.search) query.set("search", state.search);
   state.filters.forEach(f => query.append("filter", f.field + ":" + f.value));
   query.set("zone", state.zone);
-  const sort = sorted();
+  if (view()?.query) query.append(...view().query);
+  const sort = sorted() || view()?.sort;
   if (sort) { query.set("sort_by", sort.field); query.set("sort_dir", sort.dir); }
   const [result, found] = await Promise.all([api("GET", "/data/" + tab + "/records?" + query), fields]);
   if (tab !== state.tab) return; // a later click won
@@ -672,10 +706,10 @@ function columns(needed) {
   const lists = related();
   if ($("allcols").checked) return usable.concat(lists, STAMPS);
   const hidden = chosen("hide"), order = chosen("order");
-  let shown = usable;
+  const picked = chosen("cols"), off = view()?.off || [];
+  let shown = usable.filter(f => !off.includes(f.name) || picked.includes(f.name));
   if (state.tab in SHORT) {
     const short = SHORT[state.tab].map(n => usable.find(f => f.name === n)).filter(Boolean);
-    const picked = chosen("cols");
     shown = short.concat(usable.filter(f => f.is_custom || (picked.includes(f.name) && !short.includes(f))));
   }
   shown = shown.concat(lists.filter(l => chosen("cols").includes(l.name) || (RELATED[state.tab] || []).includes(l.name)));
@@ -782,6 +816,7 @@ function drawGrid(needed) {
         restamp(i, record);
         say("Saved");
         if (f.type === "link") await loadRecords();
+        if (state.tab === "tasks" && state.unfiled) await countUnfiled(); // an unfiled email may have been given a place
         return saved.fields[f.name]; // what the server stored, for the cell to show
       })))),
     el("td", { className:"act" },
@@ -789,6 +824,7 @@ function drawGrid(needed) {
       sure("Delete", "Delete this row?", async () => {
         await api("DELETE", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id));
         await loadRecords();
+        if (state.tab === "tasks" && state.unfiled) await countUnfiled();
       })),
   )));
   $("sheet").replaceChildren(el("table", {}, el("thead", {}, head), body));
@@ -799,7 +835,7 @@ function drawGrid(needed) {
 // editor returns the control for one cell and calls commit when it changes.
 function editor(field, value, name, commit) {
   if (field.stamp || field.is_read_only) {
-    const cell = el("span", { className:"stamp", textContent: stampText(field, value) });
+    const cell = el("span", { className: field.stamp || field.type === "datetime" ? "stamp" : "stamp cell", textContent: stampText(field, value) });
     cell.dataset.field = field.name;
     return cell;
   }
@@ -1029,8 +1065,10 @@ function pick(field, choose) {
 
 // A new row is typed into the top of the sheet and saved in one go, so
 // required columns can be filled first.
-$("addrow").onclick = () => {
+$("addrow").onclick = async () => {
   if (document.querySelector("#sheet tr.draft")) return;
+  // A new task would not show among the emails.
+  if (view() === VIEWS.emails) await guard(() => showView("todo"))();
   // A hidden field that must be filled in shows while the row is typed, so the row can be saved.
   const showing = columns().map(f => f.name);
   const back = columns(true).filter(f => !showing.includes(f.name));
@@ -1076,6 +1114,7 @@ async function refilter() {
 // setFilter adds a filter, replacing one on the same field.
 async function setFilter(field, value, text) {
   state.filters = state.filters.filter(f => f.field !== field).concat({ field, value, text });
+  if (field === "type" && view()) { state.view = "all"; drawViews(); } // the filter says which kind
   await refilter();
 }
 
@@ -1946,7 +1985,7 @@ async function drawAccount(made) {
     group("data", "Your data", false, [],
       section("Export", el("button", { id:"exportall", textContent:"Export all data", onclick:guard(exportAll) }),
         el("p", { textContent:"Downloads one file with everything in this CRM: every object with its fields, rules and rows, " +
-          "and the emails filed on them. Passwords, keys, the Railway key and the Gmail connection are left out." }))),
+          "with every email among the tasks. Passwords, keys, the Railway key and the Gmail connection are left out." }))),
     group("updates", "Updates", notices.length > 0, notices,
       updateSection(version),
       releases.on && section("Release emails", null,
@@ -1970,9 +2009,10 @@ async function showEmails(record) {
   panel("emails", "Emails · " + name,
     ...mail.map(m => el("article", {},
       el("strong", { textContent: m.fields.subject || "(no subject)" }), el("br"),
-      el("small", { textContent: m.fields.from + " → " + [].concat(m.fields.to || []).join(", ") }), el("br"),
+      m.fields.from && el("small", { textContent: m.fields.from + " → " + m.fields.to.join(", ") }), m.fields.from && el("br"),
       el("small", { textContent: showTime(m.fields.at) }),
       el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }),
+      action("Open", () => openRow("tasks", m.id, m.fields.subject || "(no subject)")), " ",
       action("Move", () => attachEmail(m, async () => { if (showsPanel("emails")) await showEmails(record); })))),
     ...(mail.length ? [] : [el("p", { textContent:"No emails yet." })]));
 }
@@ -2127,8 +2167,8 @@ async function drawGmail(changeKeys) {
       })));
     box.append(...[
       el("p", {}, bold(!changeKeys ? (status.connections.length ? "Gmail has no Google app to sign in with." : "Gmail is not connected yet.") : status.keys === "relay" ? "Use your own Google app." : "Change your Google app's keys.")),
-      !changeKeys && el("p", { textContent:"Once it is, the CRM reads your new mail and files it on the contacts and accounts you already have: " +
-        "the subject and a short preview. It only reads. It never sends or changes mail." }),
+      !changeKeys && el("p", { textContent:"Once it is, the CRM reads your new mail and keeps each email as a task of type Email, on the contact and account it matches: " +
+        "who it is from and to, the subject and a short preview. It only reads. It never sends or changes mail." }),
       !changeKeys && el("p", { textContent:"What is missing: Google lets a program read Gmail only through a Google app, and this CRM has none yet. " +
         "Making your own is free and takes about ten minutes, once." }),
       el("ol", {},
@@ -2204,7 +2244,7 @@ async function drawGmail(changeKeys) {
   const shared = status.keys === "relay";
   if (!status.connections.length) box.append(el("p", { textContent:"No mailbox connected. New email is copied from the moment you connect." }));
   if (shared && !status.connections.length) box.append(el("p", { textContent:"Press Connect with Google and sign in with your own email. " +
-    "The CRM then reads your new mail and files it on the contacts and accounts you already have: the subject and a short preview. It only reads. It never sends or changes mail." }));
+    "The CRM then reads your new mail and keeps each email as a task of type Email, on the contact and account it matches: who it is from and to, the subject and a short preview. It only reads. It never sends or changes mail." }));
   const { skipped } = await api("GET", "/google/skipped");
   if (state.tab !== "~gmail") return;
   setSkipped(skipped.length);

@@ -7,6 +7,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/records"
 )
 
@@ -169,8 +170,7 @@ func (s *Syncer) check(ctx context.Context, tenantID, email, source string) erro
 func ensureIndexes(ctx context.Context, service *records.Service) error {
 	for _, index := range [][2]string{
 		{"contacts", "email"}, {"accounts", "domain"},
-		{"communications", "thread_id"}, {"communications", "account_id"},
-		{"communications", unfiledFrom},
+		{mail.Entity, mail.Thread}, {mail.Entity, "account_id"}, {mail.Entity, unfiledFrom},
 	} {
 		if _, err := service.RegisterIndex(ctx, index[0], index[1]); err != nil {
 			return fmt.Errorf("index %s.%s: %w", index[0], index[1], err)

@@ -33,6 +33,7 @@ func Register(app *platform.App) {
 	app.OnSetup(m.markEarlier)
 	app.OnSetup(m.install)
 	app.Once("task statuses", carryTasks)
+	app.Once("email fields on tasks", placeEmailFields)
 	app.Hook(func(*platform.Tenant) records.Hook { return hook{} })
 
 	handle := func(method, path string, handler platform.Handler) {

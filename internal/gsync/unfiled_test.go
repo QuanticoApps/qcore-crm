@@ -38,7 +38,7 @@ func (f *fixture) unfiled(t *platform.Tenant) unfiledPage {
 func (f *fixture) subjects() map[string]map[string]any {
 	f.t.Helper()
 	out := map[string]map[string]any{}
-	for _, one := range f.all("communications") {
+	for _, one := range f.mail() {
 		out[one.Fields["subject"].(string)] = one.Fields
 	}
 	return out
@@ -49,7 +49,7 @@ func TestEmailThatMatchesNobodyIsKeptOnlyWhenChosen(t *testing.T) {
 	f.keep(false)
 	f.deliver("101", gmailBody("m1", "Grace Hopper <grace@navy.mil>", me, "Before", "hi"))
 	f.sync()
-	if len(f.all("communications")) != 0 {
+	if len(f.mail()) != 0 {
 		t.Fatal("kept without the choice")
 	}
 	f.keep(true)
@@ -66,7 +66,7 @@ func TestEmailThatMatchesNobodyIsKeptOnlyWhenChosen(t *testing.T) {
 	f.sync()
 	f.sync()
 	page := f.unfiled(tenant)
-	if page.Total != 2 || len(f.all("communications")) != 3 {
+	if page.Total != 2 || len(f.mail()) != 3 {
 		t.Fatalf("unfiled = %+v, stored = %v", page, f.subjects())
 	}
 	people := map[string]unfiledEmail{}
@@ -196,7 +196,7 @@ func TestErasingUnfiledEmailLeavesNothing(t *testing.T) {
 		return tx.QueryRow(`SELECT (SELECT COUNT(*) FROM events WHERE fields LIKE '%Quokka%') +
 			(SELECT COUNT(*) FROM timeline_refs WHERE id LIKE '%Quokka%')`).Scan(&left)
 	}))
-	if left != 0 || len(f.all("communications")) != 1 {
+	if left != 0 || len(f.mail()) != 1 {
 		t.Fatalf("left behind = %d", left)
 	}
 	f.contact("c3", "new@row.example") // the history still takes writes

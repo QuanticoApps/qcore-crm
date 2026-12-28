@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/records"
 )
 
@@ -27,6 +28,17 @@ func (h hook) Before(ctx context.Context, tx *sql.Tx, change *records.Change) er
 		return err
 	}
 	create, values, old := change.Op == "create", change.New, change.Old
+	if mail.Filing(change) {
+		// Nothing asked of what people type holds back an email; its links get their names.
+		for _, f := range fields {
+			if f.Type == "link" && (create || !same(values[f.Name], old[f.Name])) {
+				if err := lookupNames(ctx, tx, f, values, old); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
 	var problems []string
 	refuse := func(f Field, format string, args ...any) {
 		problems = append(problems, f.Name+": "+fmt.Sprintf(format, args...))

@@ -20,8 +20,11 @@ What it does:
 - Copies new mail only, checked every five minutes.
 - If the CRM was off, asleep or updating, it reads the mail that arrived meanwhile when it comes back, however long it was off, at about 3,600 emails an hour. After a stop of about a week or more, the **Gmail** tab says when the sync stopped and how many emails it has read since.
 - Older mail comes in only when you ask: on the **Gmail** tab choose how far back (30 days, 90 days, a year, everything) and press **Bring in older email**. It works in the background at about 7,000 emails an hour (3,000 when email from people not in the CRM comes in too), so a large mailbox takes hours; the tab shows how far it has got and has a **Stop** button. It keeps the emails the mailbox is set to bring in, never adds people, and never files an email twice.
-- Files mail on the contacts and accounts you already have. What happens to mail matching nobody is [your choice](#which-emails-come-in).
-- Keeps the subject and a 200-character preview. Full text is opt-in per mailbox.
+- Keeps each email as a [task](screens.md) of type **Email**, on the contact and account it matches. It comes in **Completed**, at the time it was sent. Find it on the **Tasks** tab under **Emails**, and under **Emails** on its contact or account. An email with several of your contacts is one task: its **Contact** is the first of them, and it shows under **Emails** on each.
+- Files mail only on the contacts and accounts you already have. What happens to mail matching nobody is [your choice](#which-emails-come-in).
+- Keeps who it is from and to, the subject and a 200-character preview. Full text is opt-in per mailbox.
+- Deleting an email's task erases the email from the CRM. It stays in Gmail, and comes back if you bring in older email again.
+- Your rules and required fields on tasks do not hold back an email that comes in. They hold when you edit its row.
 - Disconnecting stops the sync but does not erase what was copied, unfiled email included.
 - If one of your rules refuses a person or company the sync wants to add, the **Gmail** tab lists them under **Not added** with the reason. Change the rule and press **Add**, or press **Dismiss**.
 
@@ -30,7 +33,7 @@ What it does:
 Each mailbox on the **Gmail** tab has this choice:
 
 - **Only from people already in the CRM.** Email with someone who is a contact, or whose company is an account. Nothing else is stored. Every mailbox starts this way.
-- **Also from people not in the CRM.** The same, and email that matches nobody too. It waits under the **Unfiled** tab until you attach it.
+- **Also from people not in the CRM.** The same, and email that matches nobody too. It waits under the **Unfiled** tab until you attach it. Until then it is an Email task with no contact or account.
 
 The second choice stores email from people you never added, which can include private mail: the subject and preview, or the full text if you keep that. Anyone with your sign-in or a key can read it, and **Export all data** includes it. These are still left out: newsletters and mailing lists, automatic or shared senders such as `noreply@` and `info@`, your own addresses, and domains the mailbox is set to skip.
 
@@ -40,7 +43,7 @@ Under **Unfiled**:
 - **New contact** in the same box adds the person. However a contact is added, all unfiled email from its address moves to it by itself. That includes people added after you reply to them.
 - **Delete** erases an email from the CRM. It stays in Gmail, and comes back if you bring in older email again.
 
-Attached one to the wrong place? Open **Emails** on that contact or account and press **Move**.
+Attached one to the wrong place? Open **Emails** on that contact or account and press **Move**, or change the contact on the email's row under **Tasks**.
 
 The choice counts from then on. For what came before, press **Bring in older email**. Going back to the first choice, or disconnecting, brings in no more, and keeps what is under **Unfiled** until you attach or delete it.
 

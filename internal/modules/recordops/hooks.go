@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/modules/objects"
 	"github.com/fastcrm/qcore/internal/records"
 )
@@ -29,7 +30,8 @@ func (hook) Before(ctx context.Context, tx *sql.Tx, c *records.Change) error {
 			c.New["name"] = full
 		}
 	}
-	if c.Entity == "tasks" {
+	// An email comes in completed, at its own time.
+	if c.Entity == "tasks" && !(c.Op == "create" && mail.Filing(c)) {
 		stampCompleted(c)
 	}
 	return nil

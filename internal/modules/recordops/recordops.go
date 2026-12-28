@@ -44,7 +44,7 @@ type object struct {
 func (o object) has(field string) bool { _, ok := o.schema.Fields[field]; return ok }
 
 // entity loads the {entity} path value. Only objects in the catalog are
-// reachable; anything else the store holds (such as mail) answers 404.
+// reachable; anything else the store holds answers 404.
 func entity(r *platform.Request) (object, error) {
 	o := object{name: r.PathValue("entity")}
 	known := false

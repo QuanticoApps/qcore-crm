@@ -38,7 +38,7 @@ func TestARuleRefusingAContactDoesNotStallSync(t *testing.T) {
 			t.Fatalf("sync stopped: %s", source.LastError)
 		}
 	}
-	mail := f.all("communications")
+	mail := f.mail()
 	// The refused person's mail is still filed under their company.
 	if len(mail) != 2 || len(f.all("contacts")) != 1 {
 		t.Fatalf("mail = %+v", mail)
@@ -67,7 +67,7 @@ func TestASkippedPersonCanBeAddedOnceTheRuleAllows(t *testing.T) {
 	f.sync()
 	rule.on = false
 	must(t, f.syncer.AddSkipped(f.ctx, "acme", "grace@navy.mil"))
-	contacts, mail := f.all("contacts"), f.all("communications")
+	contacts, mail := f.all("contacts"), f.mail()
 	if len(contacts) != 1 || len(mail) != 1 || len(stringList(mail[0].Fields["resolved_contact_ids"])) != 1 {
 		t.Fatalf("contacts = %+v, mail = %+v", contacts, mail)
 	}

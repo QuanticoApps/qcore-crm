@@ -88,6 +88,12 @@ func TestCompletingATaskStampsTheTime(t *testing.T) {
 		t.Fatal("a task added as Completed has no time")
 	}
 	c.do("POST", tasks, map[string]any{"name": "Bad", "type": "Meeting"}, 400)
+	count := func(query string) int { return int(c.do("GET", tasks+"?"+query, nil, 200)["total"].(float64)) }
+	if all, events, others := count(""), count("filter=type:Event"), count("not=type:Event"); events == 0 || events+others != all ||
+		count("not=completed_at:") != count("filter=status:Completed") {
+		t.Fatalf("%d tasks, %d events, %d others", all, events, others)
+	}
+	c.do("GET", tasks+"?not=nope:1", nil, 400)
 
 	// The CRM's own choices stay; the owner may add some.
 	status, kind := c.base+"/admin/objects/tasks/fields/status", c.base+"/admin/objects/tasks/fields/type"
@@ -135,7 +141,7 @@ func TestTasksOfAnEarlierVersionAreCarriedOver(t *testing.T) {
 			WHERE entity = 'tasks' AND name = 'status'`,
 		`UPDATE schemas SET schema_json = json_set(json_remove(schema_json, '$.fields.type', '$.fields.completed_at'),
 			'$.fields.status.options', json('["Open","In Progress","Parked","Done"]')) WHERE entity = 'tasks'`,
-		`ALTER TABLE r_tasks DROP COLUMN f_type`, `ALTER TABLE r_tasks DROP COLUMN f_completed_at`,
+		`DROP INDEX ix_tasks_type`, `ALTER TABLE r_tasks DROP COLUMN f_type`, `ALTER TABLE r_tasks DROP COLUMN f_completed_at`,
 		`UPDATE r_tasks SET f_status = 'Done' WHERE f_status = 'Completed'`,
 		`UPDATE r_tasks SET f_status = 'In Progress' WHERE id = '`+ids["going"]+`'`,
 		`UPDATE r_tasks SET f_status = 'Done' WHERE id = '`+ids["done"]+`'`,
@@ -199,7 +205,7 @@ func TestAnEarlierCustomFieldMakesRoomOnTasks(t *testing.T) {
 	run(t, db, `DELETE FROM m_platform_steps`,
 		`DELETE FROM m_objects_fields WHERE entity = 'tasks' AND name = 'type'`,
 		`UPDATE schemas SET schema_json = json_remove(schema_json, '$.fields.type') WHERE entity = 'tasks'`,
-		`ALTER TABLE r_tasks DROP COLUMN f_type`)
+		`DROP INDEX ix_tasks_type`, `ALTER TABLE r_tasks DROP COLUMN f_type`)
 	earlier(t, c, dir, nil, map[string][]string{"tasks": {"c_type"}})
 	c = restarted(t, c, dir)
 	if row := c.do("GET", c.base+"/data/tasks/records/"+id, nil, 200)["fields"].(map[string]any); row["type"] != "Task" || row["c_type"] != "Errand" {

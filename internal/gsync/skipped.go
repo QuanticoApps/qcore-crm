@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/records"
 )
 
@@ -197,17 +198,18 @@ func fileEarlier(ctx context.Context, service *records.Service, email, accountID
 	if accountID == "" {
 		return nil
 	}
-	mail, err := service.IndexLookup(ctx, "communications", "account_id", accountID, 0)
+	tasks, err := service.IndexLookup(ctx, mail.Entity, "account_id", accountID, 0)
 	if err != nil {
 		return err
 	}
-	for _, one := range mail {
-		people := append(stringList(one.Fields["to"]), fmt.Sprint(one.Fields["from"]))
-		if !slices.Contains(people, email) || slices.Contains(stringList(one.Fields["resolved_contact_ids"]), contactID) {
+	for _, one := range tasks {
+		people := append(mail.Recipients(one.Fields), textOf(one.Fields, mail.From))
+		on := stringList(one.Fields[mail.Contacts])
+		if !mail.Synced(one.Fields) || !slices.Contains(people, email) || slices.Contains(on, contactID) {
 			continue
 		}
-		one.Fields["resolved_contact_ids"] = append(stringList(one.Fields["resolved_contact_ids"]), contactID)
-		if _, err := service.PutRecord(ctx, "communications", one.ID, one.Fields, sourceGmail); err != nil {
+		mail.Place(one.Fields, append(on, contactID), accountID)
+		if _, err := service.PutRecord(ctx, mail.Entity, one.ID, one.Fields, sourceGmail); err != nil {
 			return err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/platform"
 	"github.com/fastcrm/qcore/internal/records"
 )
@@ -29,6 +30,8 @@ func (o object) searchFields() []string {
 		wanted = []string{"name", "email", "website"}
 	case "contacts":
 		wanted = []string{"name", "first_name", "last_name", "email"}
+	case "tasks":
+		wanted = []string{"name", mail.From, mail.To}
 	}
 	return slices.DeleteFunc(wanted, func(field string) bool { return !o.has(field) })
 }
@@ -41,21 +44,24 @@ func (o object) sortable(field string) bool {
 	return o.has(field)
 }
 
-// filters reads every ?filter=field:value. Only the id and the object's own
-// fields can be filtered on.
+// filters reads every ?filter=field:value, and ?not=field:value for the rows
+// that filter leaves out. Only the id and the object's own fields can be
+// filtered on.
 func (o object) filters(r *platform.Request) ([]records.Filter, error) {
 	var out []records.Filter
-	for _, text := range r.URL.Query()["filter"] {
-		field, value, found := strings.Cut(text, ":")
-		if !found || (field != "id" && !o.has(field)) {
-			return nil, platform.BadRequest("filter must be field:value with a field of this object, not %q", text)
+	for _, kind := range []string{"filter", "not"} {
+		for _, text := range r.URL.Query()[kind] {
+			field, value, found := strings.Cut(text, ":")
+			if !found || (field != "id" && !o.has(field)) {
+				return nil, platform.BadRequest("%s must be field:value with a field of this object, not %q", kind, text)
+			}
+			out = append(out, records.Filter{Field: field, Value: value, Not: kind == "not"})
 		}
-		out = append(out, records.Filter{Field: field, Value: value})
 	}
 	return out, nil
 }
 
-// list reads ?search, ?filter (any number), ?sort_by, ?sort_dir, ?zone, ?page and ?page_size.
+// list reads ?search, ?filter and ?not (any number), ?sort_by, ?sort_dir, ?zone, ?page and ?page_size.
 func list(r *platform.Request) (any, error) {
 	o, err := entity(r)
 	if err != nil {
@@ -149,8 +155,8 @@ func get(r *platform.Request) (any, error) {
 }
 
 // names reports whether an email is on the record now.
-func names(mail records.Record, id string) bool {
-	for _, value := range mail.Fields {
+func names(email records.Record, id string) bool {
+	for _, value := range email.Fields {
 		if list, ok := value.([]any); value == any(id) || ok && slices.Contains(list, any(id)) {
 			return true
 		}
@@ -158,7 +164,7 @@ func names(mail records.Record, id string) bool {
 	return false
 }
 
-// emails lists the synced mail linked to a record, newest first.
+// emails lists the emails linked to a record, newest first.
 func emails(r *platform.Request) (any, error) {
 	o, err := entity(r)
 	if err != nil {
@@ -179,17 +185,17 @@ func emails(r *platform.Request) (any, error) {
 	seen := map[string]bool{}
 	out := []records.Record{}
 	for _, entry := range timeline {
-		if entry.Entity != "communications" || seen[entry.ID] {
+		if entry.Entity != mail.Entity || seen[entry.ID] {
 			continue
 		}
 		seen[entry.ID] = true
-		mail, found, err := t.Records.GetRecord(ctx, entry.Entity, entry.ID)
+		task, found, err := t.Records.GetRecord(ctx, entry.Entity, entry.ID)
 		if err != nil {
 			return nil, err
 		}
 		// The history also names records the email has since been moved off.
-		if found && names(mail, id) {
-			out = append(out, mail)
+		if found && mail.Is(task.Fields) && names(task, id) {
+			out = append(out, mail.View(task))
 		}
 	}
 	at := func(record records.Record) string { value, _ := record.Fields["at"].(string); return value }

@@ -94,8 +94,8 @@ func TestSignInThroughTheRelay(t *testing.T) {
 	must(t, f.syncer.state.saveAccessToken(f.ctx, "acme", me, "at", time.Now().Add(-time.Minute)))
 	f.deliver("101", gmailBody("m1", "ada@lovelace.io", me, "Hello", "hi"))
 	f.sync()
-	if relay.refreshes != 1 || len(f.all("communications")) != 1 || f.google.client != "" {
-		t.Fatalf("renewals = %d emails = %d google asked directly as %q", relay.refreshes, len(f.all("communications")), f.google.client)
+	if relay.refreshes != 1 || len(f.mail()) != 1 || f.google.client != "" {
+		t.Fatalf("renewals = %d emails = %d google asked directly as %q", relay.refreshes, len(f.mail()), f.google.client)
 	}
 }
 

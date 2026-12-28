@@ -9,6 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/fastcrm/qcore/internal/modules/objects"
+	"github.com/fastcrm/qcore/internal/modules/rules"
+	"github.com/fastcrm/qcore/internal/platform"
 	"github.com/fastcrm/qcore/internal/records"
 	"github.com/fastcrm/qcore/internal/tenant"
 )
@@ -99,8 +102,14 @@ func newFixture(t *testing.T) *fixture {
 	ctx := context.Background()
 	_, err = manager.Provision(ctx, "acme", "sqlite")
 	must(t, err)
-	service, _, err := manager.Service(ctx, "acme")
+	// The built-in tabs are in place, as the server has them.
+	app, err := platform.New(manager, platform.Config{DataDir: dataDir}, objects.Register, rules.Register)
 	must(t, err)
+	t.Cleanup(func() { app.Close() })
+	opened, err := app.Tenant(ctx, "acme")
+	must(t, err)
+	must(t, app.Setup(ctx, opened))
+	service := opened.Records
 	syncer, err := New(Config{ClientID: "id", ClientSecret: "secret", PublicURL: "http://qcore.test", Endpoint: google.server.URL, DataDir: dataDir}, manager)
 	must(t, err)
 	t.Cleanup(func() { syncer.Close() })

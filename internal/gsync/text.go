@@ -5,11 +5,11 @@ import (
 	"html"
 	"io"
 	"mime"
-	"net/mail"
+	netmail "net/mail"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"golang.org/x/text/encoding/htmlindex"
 )
 
@@ -18,7 +18,6 @@ import (
 const (
 	maxTextInput = 256 << 10
 	maxBody      = 50_000
-	maxSnippet   = 200
 )
 
 var headerWords = &mime.WordDecoder{CharsetReader: func(charset string, input io.Reader) (io.Reader, error) {
@@ -85,18 +84,7 @@ func messageBody(text string) string {
 		lines = lines[:len(lines)-1]
 	}
 	body := strings.TrimSpace(blankRuns.ReplaceAllString(strings.Join(lines, "\n"), "\n\n"))
-	return cut(body, maxBody)
-}
-
-func cut(text string, limit int) string {
-	if utf8.RuneCountInString(text) <= limit {
-		return text
-	}
-	return string([]rune(text)[:limit-1]) + "…"
-}
-
-func snippetOf(body string) string {
-	return cut(strings.Join(strings.Fields(body), " "), maxSnippet)
+	return mail.Cut(body, maxBody)
 }
 
 // person is one address on a message; email is lowercased.
@@ -109,7 +97,7 @@ func parsePeople(header string) []person {
 	if strings.TrimSpace(header) == "" {
 		return nil
 	}
-	parser := &mail.AddressParser{WordDecoder: headerWords}
+	parser := &netmail.AddressParser{WordDecoder: headerWords}
 	list, err := parser.ParseList(header)
 	if err != nil {
 		for _, part := range strings.Split(header, ",") {
