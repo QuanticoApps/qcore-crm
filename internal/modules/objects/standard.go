@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/platform"
 )
 
@@ -58,9 +59,10 @@ func standardObjects() []standardObject {
 				address("billing_address_", "Billing "), address("shipping_address_", "Shipping ")),
 		},
 		{
-			// A to-do list for follow-ups. A record hook stamps completed_at.
-			name: "tasks", label: "Task", plural: "Tasks", display: "name", search: []string{"name"},
+			// Follow-ups, and every email the sync brings in. A record hook stamps completed_at.
+			name: "tasks", label: "Task", plural: "Tasks", display: "name", search: []string{"name", mail.From, mail.To},
 			fields: []string{"name:Subject:varchar!", "type:Type:enum:" + TypeEmail + "|" + TypeEvent + "|*" + TypeTask,
+				mail.From + ":From:varchar~", mail.To + ":To:text~",
 				"status:Status:enum:" + StatusOpen + "|" + StatusCompleted, "due_date:Due Date:datetime", "completed_at:Completed:datetime~",
 				"account_id:Account:link:accounts", "contact_id:Contact:link:contacts", "description:Description:text"},
 		},
@@ -70,7 +72,7 @@ func standardObjects() []standardObject {
 // What a task is, and where it stands. Every task has one of each, unless its
 // owner added choices.
 const (
-	TypeEmail, TypeEvent, TypeTask = "Email", "Event", "Task"
+	TypeEmail, TypeEvent, TypeTask = mail.Type, "Event", "Task"
 	StatusOpen, StatusCompleted    = "Open", "Completed"
 )
 

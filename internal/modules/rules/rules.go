@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/modules/objects"
 	"github.com/fastcrm/qcore/internal/platform"
 	"github.com/fastcrm/qcore/internal/records"
@@ -329,6 +330,9 @@ type hook struct{}
 func (hook) After(context.Context, *sql.Tx, records.Change) error { return nil }
 
 func (hook) Before(ctx context.Context, tx *sql.Tx, change *records.Change) error {
+	if mail.Filing(change) {
+		return nil
+	}
 	rules, err := list(ctx, tx, change.Entity)
 	if err != nil || len(rules) == 0 {
 		return err

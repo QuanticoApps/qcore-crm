@@ -1,5 +1,5 @@
 // Package export downloads everything a CRM holds as one JSON file: each
-// object with its fields, rules and rows, then the emails filed on them.
+// object with its fields, rules and rows. Emails are rows of tasks.
 // Nothing secret is in the file: no passwords, keys, sign-ins, Gmail connection or Railway key.
 package export
 
@@ -18,7 +18,7 @@ import (
 )
 
 // Format names the file's layout, so a reader can tell if it ever changes.
-const Format = "crm-export/1"
+const Format = "crm-export/2"
 
 var clock = time.Now
 
@@ -92,7 +92,7 @@ func write(ctx context.Context, w io.Writer, t *platform.Tenant, all []object, n
 		out.text(`,"is_custom":`).value(o.IsCustom).text(`,"fields":`).value(o.fields).text(`,"rules":`).value(o.rules)
 		out.text(`,"rows":`).rows(ctx, t, o.Name).text("}")
 	}
-	out.text(`],"emails":`).rows(ctx, t, "communications").text("}\n")
+	out.text("]}\n")
 	return out.err
 }
 

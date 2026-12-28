@@ -1,3 +1,4 @@
+12 Bring emails in as tasks of type Email
 11 Give a task a type, Open or Completed, and the time it was completed
 10 Choose which emails come in, and file the unmatched ones yourself
 9 Give a due date a time, and make Date/time fields on the screens

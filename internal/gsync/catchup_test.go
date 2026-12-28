@@ -121,7 +121,7 @@ func (f *fixture) off(ago time.Duration) {
 
 func (f *fixture) filed(want int) {
 	f.t.Helper()
-	if got := len(f.all("communications")); got != want {
+	if got := len(f.mail()); got != want {
 		f.t.Fatalf("filed %d emails, want %d", got, want)
 	}
 }

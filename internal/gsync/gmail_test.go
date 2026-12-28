@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/records"
 )
 
@@ -49,6 +50,18 @@ func (f *fixture) all(entity string) []records.Record {
 	return found
 }
 
+// mail is every email stored, as the email calls show it.
+func (f *fixture) mail() []records.Record {
+	f.t.Helper()
+	out := []records.Record{}
+	for _, task := range f.all(mail.Entity) {
+		if mail.Is(task.Fields) {
+			out = append(out, mail.View(task))
+		}
+	}
+	return out
+}
+
 func (f *fixture) contact(id, email string) {
 	f.t.Helper()
 	_, err := f.records.PutRecord(f.ctx, "contacts", id, map[string]any{"email": email, "last_name": "K"}, "test")
@@ -71,7 +84,7 @@ func TestGmailFilesKnownContactsOnce(t *testing.T) {
 	)
 	f.sync()
 	f.sync() // the same history again
-	stored := f.all("communications")
+	stored := f.mail()
 	if len(stored) != 1 || len(f.all("contacts")) != 1 {
 		t.Fatalf("communications = %+v", stored)
 	}
@@ -95,7 +108,7 @@ func TestGmailAddsPeopleOnlyAfterAReply(t *testing.T) {
 
 	f.deliver("101", gmailBody("m1", "Grace Hopper <grace@navy.mil>", me, "Intro", "hi"))
 	f.sync()
-	if len(f.all("contacts")) != 0 || len(f.all("communications")) != 0 {
+	if len(f.all("contacts")) != 0 || len(f.mail()) != 0 {
 		t.Fatal("unanswered mail added something")
 	}
 	f.deliver("102",
@@ -103,7 +116,7 @@ func TestGmailAddsPeopleOnlyAfterAReply(t *testing.T) {
 		gmailBody("m3", me, "pal@gmail.com", "Lunch", "?"),
 	)
 	f.sync()
-	contacts, accounts, mail := f.all("contacts"), f.all("accounts"), f.all("communications")
+	contacts, accounts, mail := f.all("contacts"), f.all("accounts"), f.mail()
 	if len(contacts) != 1 || contacts[0].Fields["first_name"] != "Grace" || contacts[0].Fields["last_name"] != "Hopper" {
 		t.Fatalf("contacts = %+v", contacts)
 	}
@@ -123,7 +136,7 @@ func TestGmailSkipsDrafts(t *testing.T) {
 	draft["labelIds"] = []string{"DRAFT"}
 	f.deliver("101", draft)
 	f.sync()
-	if len(f.all("communications")) != 0 {
+	if len(f.mail()) != 0 {
 		t.Fatal("draft was stored")
 	}
 }
@@ -155,8 +168,8 @@ func TestSameEmailInTwoMailboxesIsStoredOnce(t *testing.T) {
 	f.sync()
 	connections, err := f.syncer.Connections(f.ctx, "acme")
 	must(t, err)
-	if len(connections) != 2 || len(f.all("communications")) != 1 {
-		t.Fatalf("connections = %d communications = %d", len(connections), len(f.all("communications")))
+	if len(connections) != 2 || len(f.mail()) != 1 {
+		t.Fatalf("connections = %d communications = %d", len(connections), len(f.mail()))
 	}
 }
 
@@ -167,7 +180,7 @@ func TestDueMailboxesRunByThemselvesThenWait(t *testing.T) {
 	must(t, f.syncer.RunDue(f.ctx, "acme")) // bookmarks
 	f.deliver("101", gmailBody("m1", "ada@lovelace.io", me, "Hello", "hi"))
 	must(t, f.syncer.RunDue(f.ctx, "acme"))
-	if len(f.all("communications")) != 0 {
+	if len(f.mail()) != 0 {
 		t.Fatal("ran again before it was due")
 	}
 }

@@ -3,9 +3,12 @@ package gsync
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/fastcrm/qcore/internal/mail"
 	"github.com/fastcrm/qcore/internal/platform"
 	"github.com/fastcrm/qcore/internal/records"
 )
@@ -41,27 +44,20 @@ func (i identity) stranger(m message) (person, bool) {
 	return person{}, false
 }
 
-// place puts an email on the contacts and account given, and nowhere else.
-func place(fields map[string]any, contactIDs []string, accountID string) {
-	delete(fields, unfiledFrom)
-	delete(fields, unfiledName)
-	delete(fields, "account_id")
-	if accountID != "" {
-		fields["account_id"] = accountID
-	}
-	fields["resolved_contact_ids"] = append([]string{}, contactIDs...)
-}
-
-const unfiledWhere = ` FROM "r_communications" WHERE json_extract(_extra, '$.unfiled_from') IS NOT NULL`
+const unfiledWhere = ` FROM "r_tasks" WHERE json_extract(_extra, '$.unfiled_from') IS NOT NULL`
 
 func noTable(err error) bool { return err != nil && strings.Contains(err.Error(), "no such table") }
 
 // unfiledIDs lists every unfiled email, or one person's, newest first.
 func unfiledIDs(ctx context.Context, tx *sql.Tx, clause string, args ...any) ([]string, error) {
-	rows, err := tx.QueryContext(ctx,
-		`SELECT id`+unfiledWhere+clause, args...)
+	return idsOf(ctx, tx, `SELECT id`+unfiledWhere+clause, args...)
+}
+
+// idsOf reads a query for ids. A table never made has none.
+func idsOf(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if noTable(err) {
-		return nil, nil // no email was ever stored
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -81,12 +77,127 @@ func unfiledIDs(ctx context.Context, tx *sql.Tx, clause string, args ...any) ([]
 const fromPerson = ` AND json_extract(_extra, '$.unfiled_from') = ?`
 
 // claims is the record hook that files a person's unfiled email on them once a
-// contact has their address, whoever or whatever saved the contact.
+// contact has their address, whoever or whatever saved the contact. It also
+// keeps the email itself in step when its task is changed or deleted.
 type claims struct{ records *records.Service }
 
-func (claims) Before(context.Context, *sql.Tx, *records.Change) error { return nil }
+// Before follows a change of contact or account on an email's task. A person
+// who picks a contact or an account puts the email there and nowhere else.
+func (claims) Before(ctx context.Context, tx *sql.Tx, change *records.Change) error {
+	if change.Op == "delete" {
+		return takeOff(ctx, tx, change.Entity, change.ID)
+	}
+	if change.Entity != mail.Entity || change.Op != "update" || !mail.Is(change.Old) || change.Source == mail.Source {
+		return nil
+	}
+	if mail.Synced(change.Old) && !mail.Is(change.New) {
+		return &records.Rejected{Status: http.StatusBadRequest, Message: "type: an email from Gmail stays an Email"}
+	}
+	was, contact := textOf(change.Old, "contact_id"), textOf(change.New, "contact_id")
+	account := textOf(change.New, "account_id")
+	if change.Old[mail.Contacts] == nil || was == contact && account == textOf(change.Old, "account_id") {
+		return nil
+	}
+	on := stringList(change.New[mail.Contacts])
+	if was != contact {
+		if on = nil; contact != "" {
+			on = []string{contact}
+			if account == "" { // a contact alone brings its own account
+				person, _, err := records.GetInTx(ctx, tx, "contacts", contact)
+				if err != nil {
+					return err
+				}
+				account = textOf(person.Fields, "account_id")
+			}
+		}
+	}
+	if len(on) == 0 && account == "" && isUnfiled(change.Old) {
+		return nil
+	}
+	mail.Place(change.New, on, account)
+	return nil
+}
+
+// takeOff takes a contact or account that is about to be deleted off its
+// emails, which stay. An email goes to the next contact it is on. The emails
+// themselves are not edited: they may be thousands, so their history and Last
+// modified stay as they were.
+func takeOff(ctx context.Context, tx *sql.Tx, entity, id string) error {
+	const emails = ` AND f_type = 'Email' AND json_extract(_extra, '$.thread_id') IS NOT NULL`
+	if entity == "accounts" {
+		_, err := tx.ExecContext(ctx, `UPDATE r_tasks SET f_account_id = NULL, f_account_name = NULL,
+			_extra = json_remove(_extra, '$.account_name') WHERE f_account_id = ?`+emails, id)
+		return tidied(err)
+	}
+	if entity != "contacts" {
+		return nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(json_extract(_extra, '$.resolved_contact_ids'), '[]') FROM r_tasks WHERE f_contact_id = ?`+emails, id)
+	if err != nil {
+		return tidied(err)
+	}
+	defer rows.Close()
+	on := map[string][]string{} // email to its other contacts
+	for rows.Next() {
+		var email, list string
+		var contacts []string
+		if err := rows.Scan(&email, &list); err != nil {
+			return err
+		}
+		if err := json.Unmarshal([]byte(list), &contacts); err != nil {
+			return err
+		}
+		on[email] = slices.DeleteFunc(contacts, func(one string) bool { return one == id })
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	names := map[string]*string{} // of contacts looked up; nil for one that is gone
+	for email, contacts := range on {
+		var next, name any
+		for len(contacts) > 0 {
+			first := contacts[0]
+			if _, known := names[first]; !known {
+				contact, found, err := records.GetInTx(ctx, tx, "contacts", first)
+				if err != nil {
+					return err
+				}
+				if names[first] = nil; found {
+					text := textOf(contact.Fields, "name")
+					names[first] = &text
+				}
+			}
+			if names[first] != nil {
+				next, name = first, *names[first]
+				break
+			}
+			contacts = contacts[1:]
+		}
+		list, err := json.Marshal(append([]string{}, contacts...))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE r_tasks SET f_contact_id = ?2, f_contact_name = ?3,
+			_extra = json_set(json_remove(_extra, '$.contact_name'), '$.resolved_contact_ids', json(?4)) WHERE id = ?1`, email, next, name, string(list)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func tidied(err error) error {
+	if noTable(err) {
+		return nil
+	}
+	return err
+}
 
 func (c claims) After(ctx context.Context, tx *sql.Tx, change records.Change) error {
+	if change.Entity == mail.Entity && change.Op == "delete" && mail.Synced(change.Old) {
+		// Deleting an email leaves nothing of it, in the history either.
+		return records.EraseRowInTx(ctx, tx, mail.Entity, change.ID)
+	}
 	email := strings.ToLower(strings.TrimSpace(textOf(change.New, "email")))
 	if change.Entity != "contacts" || email == "" {
 		return nil
@@ -95,20 +206,20 @@ func (c claims) After(ctx context.Context, tx *sql.Tx, change records.Change) er
 	if err != nil {
 		return err
 	}
-	return attachInTx(ctx, tx, c.records, ids, []string{change.ID}, textOf(change.New, "account_id"), change.Source)
+	return attachInTx(ctx, tx, c.records, ids, []string{change.ID}, textOf(change.New, "account_id"))
 }
 
-func attachInTx(ctx context.Context, tx *sql.Tx, service *records.Service, ids, contactIDs []string, accountID, source string) error {
+func attachInTx(ctx context.Context, tx *sql.Tx, service *records.Service, ids, contactIDs []string, accountID string) error {
 	for _, id := range ids {
-		mail, found, err := records.GetInTx(ctx, tx, "communications", id)
+		email, found, err := records.GetInTx(ctx, tx, mail.Entity, id)
 		if err != nil {
 			return err
 		}
 		if !found {
 			continue
 		}
-		place(mail.Fields, contactIDs, accountID)
-		if _, err := service.PutInTx(ctx, tx, "communications", id, mail.Fields, source); err != nil {
+		mail.Place(email.Fields, contactIDs, accountID)
+		if _, err := service.PutInTx(ctx, tx, mail.Entity, id, email.Fields, mail.Source); err != nil {
 			return err
 		}
 	}
@@ -130,11 +241,11 @@ func attach(ctx context.Context, t *platform.Tenant, id string, to attachment) (
 	}
 	ids := []string{id}
 	err := t.DB.Update(ctx, func(tx *sql.Tx) error {
-		mail, found, err := records.GetInTx(ctx, tx, "communications", id)
+		email, found, err := records.GetInTx(ctx, tx, mail.Entity, id)
 		if err != nil && !noTable(err) {
 			return err
 		}
-		if !found {
+		if !found || !mail.Is(email.Fields) {
 			return platform.NotFound("email not found")
 		}
 		var contactIDs []string
@@ -159,13 +270,13 @@ func attach(ctx context.Context, t *platform.Tenant, id string, to attachment) (
 				return platform.BadRequest("there is no account with that account_id")
 			}
 		}
-		if to.SamePerson && isUnfiled(mail.Fields) {
+		if to.SamePerson && isUnfiled(email.Fields) {
 			// The email itself is among them.
-			if ids, err = unfiledIDs(ctx, tx, fromPerson, textOf(mail.Fields, unfiledFrom)); err != nil {
+			if ids, err = unfiledIDs(ctx, tx, fromPerson, textOf(email.Fields, unfiledFrom)); err != nil {
 				return err
 			}
 		}
-		return attachInTx(ctx, tx, t.Records, ids, contactIDs, accountID, "api")
+		return attachInTx(ctx, tx, t.Records, ids, contactIDs, accountID)
 	})
 	return len(ids), err
 }
@@ -197,8 +308,8 @@ func listUnfiled(ctx context.Context, t *platform.Tenant, search string, page, s
 	clause, args := "", []any{}
 	if search != "" {
 		var parts []string
-		for _, field := range []string{unfiledFrom, unfiledName, "subject", "snippet"} {
-			parts = append(parts, `json_extract(_extra, '$.`+field+`') LIKE ? ESCAPE '\'`)
+		for _, column := range []string{`json_extract(_extra, '$.unfiled_from')`, `json_extract(_extra, '$.unfiled_name')`, "f_name", "f_description"} {
+			parts = append(parts, column+` LIKE ? ESCAPE '\'`)
 			args = append(args, "%"+likeText.Replace(search)+"%")
 		}
 		clause = " AND (" + strings.Join(parts, " OR ") + ")"
@@ -210,17 +321,17 @@ func listUnfiled(ctx context.Context, t *platform.Tenant, search string, page, s
 			}
 			return err
 		}
-		ids, err := unfiledIDs(ctx, tx, clause+` ORDER BY json_extract(_extra, '$.at') DESC, id LIMIT ? OFFSET ?`,
+		ids, err := unfiledIDs(ctx, tx, clause+` ORDER BY json_extract(_extra, '$.email_at') DESC, id LIMIT ? OFFSET ?`,
 			append(args, size, (out.Page-1)*size)...)
 		if err != nil {
 			return err
 		}
 		for _, id := range ids {
-			mail, _, err := records.GetInTx(ctx, tx, "communications", id)
+			email, _, err := records.GetInTx(ctx, tx, mail.Entity, id)
 			if err != nil {
 				return err
 			}
-			one := unfiledEmail{Record: mail, From: textOf(mail.Fields, unfiledFrom), Name: textOf(mail.Fields, unfiledName)}
+			one := unfiledEmail{Record: mail.View(email), From: textOf(email.Fields, unfiledFrom), Name: textOf(email.Fields, unfiledName)}
 			one.FirstName, one.LastName = splitName(one.Name, one.From)
 			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*)`+unfiledWhere+fromPerson, one.From).Scan(&one.SamePerson); err != nil {
 				return err
@@ -247,7 +358,7 @@ func eraseUnfiled(ctx context.Context, t *platform.Tenant, id string) (int, erro
 			return err
 		}
 		for _, one := range ids {
-			if err := records.EraseRowInTx(ctx, tx, "communications", one); err != nil {
+			if err := records.EraseRowInTx(ctx, tx, mail.Entity, one); err != nil {
 				return err
 			}
 		}

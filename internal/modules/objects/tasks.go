@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+
+	"github.com/fastcrm/qcore/internal/mail"
 )
 
 // addedToTasks are the built-in fields Tasks got after its first version.
-var addedToTasks = []string{"type", "completed_at"}
+var addedToTasks = []string{"type", "completed_at", mail.From, mail.To}
 
 // EarlierStatus is what each status Tasks no longer has became.
 var EarlierStatus = map[string]string{"In Progress": StatusOpen, "Done": StatusCompleted}
@@ -49,13 +51,8 @@ func carryTasks(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	fields = placeAfter(placeAfter(fields, "type", "name"), "completed_at", "due_date")
-	for i, f := range fields {
-		if f.Name != "created_at" && f.Name != "updated_at" { // these two stay last
-			f.SortOrder = i + 1
-		}
-		if err := saveField(ctx, tx, f); err != nil {
-			return err
-		}
+	if err := saveInOrder(ctx, tx, fields); err != nil {
+		return err
 	}
 	for was, now := range EarlierStatus {
 		if _, err := tx.ExecContext(ctx, `UPDATE r_tasks SET f_status = ?2 WHERE f_status = ?1`, was, now); err != nil {
@@ -64,6 +61,27 @@ func carryTasks(ctx context.Context, tx *sql.Tx) error {
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE r_tasks SET f_type = ? WHERE f_type IS NULL`, TypeTask)
 	return err
+}
+
+// placeEmailFields puts who an email is from and to beside a task's type.
+func placeEmailFields(ctx context.Context, tx *sql.Tx) error {
+	fields, err := loadFields(ctx, tx, "tasks")
+	if err != nil {
+		return err
+	}
+	return saveInOrder(ctx, tx, placeAfter(placeAfter(fields, mail.From, "type"), mail.To, mail.From))
+}
+
+func saveInOrder(ctx context.Context, tx *sql.Tx, fields []Field) error {
+	for i, f := range fields {
+		if f.Name != "created_at" && f.Name != "updated_at" { // these two stay last
+			f.SortOrder = i + 1
+		}
+		if err := saveField(ctx, tx, f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // placeAfter moves one field to just behind another.

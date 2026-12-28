@@ -13,10 +13,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/fastcrm/qcore/internal/mail"
 )
 
 const (
-	sourceGmail = "gmail"
+	sourceGmail = mail.Source
 
 	scopeGmail = "https://www.googleapis.com/auth/gmail.readonly"
 

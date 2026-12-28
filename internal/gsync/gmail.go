@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/fastcrm/qcore/internal/mail"
+	"github.com/fastcrm/qcore/internal/modules/objects"
 )
 
 // Gmail is forward-only: the first check records the mailbox's history id
@@ -239,18 +242,18 @@ func (s *Syncer) storeMessage(ctx context.Context, job *job, m message) error {
 // and for one that matches nobody, unless the mailbox keeps those. It reads
 // the headers only.
 func (s *Syncer) filing(ctx context.Context, job *job, m message, mayAdd bool) (match, bool, error) {
-	stored, exists, err := job.records.GetRecord(ctx, "communications", recordID("gm_", m.rfcID))
+	stored, exists, err := job.records.GetRecord(ctx, mail.Entity, recordID("gm_", m.rfcID))
 	if err != nil || (exists && !isUnfiled(stored.Fields)) {
 		return match{}, false, err
 	}
-	thread, err := job.records.IndexLookup(ctx, "communications", "thread_id", m.rootID, 0)
+	thread, err := job.records.IndexLookup(ctx, mail.Entity, mail.Thread, m.rootID, 0)
 	if err != nil {
 		return match{}, false, err
 	}
 	outbound := m.from.email == job.connection.Email
 	replied := outbound
 	for _, earlier := range thread {
-		replied = replied || earlier.Fields["from"] == job.connection.Email
+		replied = replied || earlier.Fields[mail.From] == job.connection.Email
 	}
 	found, err := s.resolve(ctx, job, matchRequest{
 		people:      append([]person{m.from}, m.to...),
@@ -265,12 +268,12 @@ func (s *Syncer) filing(ctx context.Context, job *job, m message, mayAdd bool) (
 			break
 		}
 		found.accountID, _ = earlier.Fields["account_id"].(string)
-		found.contactIDs = stringList(earlier.Fields["resolved_contact_ids"])
+		found.contactIDs = stringList(earlier.Fields[mail.Contacts])
 	}
 	if exists { // unfiled until now: it is moved, not stored again
 		if !found.empty() {
-			place(stored.Fields, found.contactIDs, found.accountID)
-			_, err = job.records.PutRecord(ctx, "communications", stored.ID, stored.Fields, sourceGmail)
+			mail.Place(stored.Fields, found.contactIDs, found.accountID)
+			_, err = job.records.PutRecord(ctx, mail.Entity, stored.ID, stored.Fields, sourceGmail)
 		}
 		return match{}, false, err
 	}
@@ -293,15 +296,16 @@ func (s *Syncer) write(ctx context.Context, job *job, m message, found match) er
 	if outbound {
 		direction = "outbound"
 	}
+	at := m.sentAt.Format(time.RFC3339)
 	fields := map[string]any{
-		"type": "email", "thread_id": m.rootID, "from": m.from.email, "to": recipients,
-		"subject": m.subject, "snippet": snippetOf(m.body), "at": m.sentAt.Format(time.RFC3339),
-		"direction": direction, "mailbox": job.connection.Email,
-		"resolved_contact_ids": append([]string{}, found.contactIDs...),
+		"type": mail.Type, "name": m.subject, "status": objects.StatusCompleted, "completed_at": at,
+		mail.From: m.from.email, mail.To: joined(recipients), "description": mail.Preview(m.body),
+		mail.At: at, mail.Thread: m.rootID, "direction": direction, "mailbox": job.connection.Email,
 	}
-	if found.accountID != "" {
-		fields["account_id"] = found.accountID
+	if m.subject == "" {
+		fields["name"] = mail.NoSubject
 	}
+	mail.Place(fields, found.contactIDs, found.accountID)
 	if found.unfiled != nil {
 		fields[unfiledFrom] = found.unfiled.email
 		if found.unfiled.name != "" {
@@ -309,11 +313,13 @@ func (s *Syncer) write(ctx context.Context, job *job, m message, found match) er
 		}
 	}
 	if job.connection.StoreBody {
-		fields["body"] = m.body
+		fields["description"], fields[mail.FullText] = m.body, true
 	}
-	_, err := job.records.PutRecord(ctx, "communications", recordID("gm_", m.rfcID), fields, sourceGmail)
+	_, err := job.records.PutRecord(ctx, mail.Entity, recordID("gm_", m.rfcID), fields, sourceGmail)
 	return err
 }
+
+func joined(addresses []string) string { return strings.Join(addresses, mail.Between) }
 
 func stringList(value any) []string {
 	var out []string

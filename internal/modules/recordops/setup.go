@@ -15,7 +15,7 @@ var standardPacks = []struct {
 }{
 	{"accounts", []string{"name", "domain", "parent_id"}, map[string]string{"parent_id": "accounts"}},
 	{"contacts", []string{"email", "phone", "first_name", "last_name", "account_id"}, map[string]string{"account_id": "accounts"}},
-	{"tasks", []string{"due_date", "account_id", "contact_id"}, map[string]string{"account_id": "accounts", "contact_id": "contacts"}},
+	{"tasks", []string{"type", "due_date", "account_id", "contact_id"}, map[string]string{"account_id": "accounts", "contact_id": "contacts"}},
 }
 
 // indexStandard runs after the objects module has installed the schemas.

@@ -54,12 +54,11 @@ func TestExportAllData(t *testing.T) {
 				Fields map[string]any `json:"fields"`
 			} `json:"rows"`
 		} `json:"objects"`
-		Emails []any `json:"emails"`
 	}
 	if err := json.Unmarshal(got.Body.Bytes(), &file); err != nil {
 		t.Fatalf("not JSON: %v", err)
 	}
-	if file.Format != "crm-export/1" || file.CRM != "acme" || file.Emails == nil {
+	if file.Format != "crm-export/2" || file.CRM != "acme" {
 		t.Fatalf("head: %+v %v", file.Format, file.CRM)
 	}
 	rows := map[string]int{}

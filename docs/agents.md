@@ -44,7 +44,7 @@ Web assistants often require a different sign-in (OAuth), which this CRM does no
 
 ## What an agent can do
 
-List, search, add, change and delete rows; read emails; list the [unfiled ones](gmail.md#which-emails-come-in) and attach them to a contact or account; add tabs, fields and rules; work the skipped list. Deleting tabs, fields or rules is done on the screens or the API.
+List, search, filter, add, change and delete rows; read emails, which are also tasks of type Email; list the [unfiled ones](gmail.md#which-emails-come-in) and attach them to a contact or account; add tabs, fields and rules; work the skipped list. Deleting tabs, fields or rules is done on the screens or the API.
 
 You can ask, for example, "go through my unfiled emails and attach each one to the right contact". An agent cannot delete unfiled email through these tools.
 

@@ -48,7 +48,7 @@ func TestOlderEmailComesInByPages(t *testing.T) {
 	on := true
 	_, err := f.syncer.Configure(f.ctx, "acme", me, Settings{AutoAddEmail: &on})
 	must(t, err)
-	if len(f.all("communications")) != 0 {
+	if len(f.mail()) != 0 {
 		t.Fatal("older email came in unasked")
 	}
 	_, err = f.syncer.BringOlder(f.ctx, "acme", me, 30)
@@ -70,8 +70,8 @@ func TestOlderEmailComesInByPages(t *testing.T) {
 		t.Fatalf("at the end = %+v", got)
 	}
 	// Known people only: the stranger written to is not added.
-	if len(f.all("communications")) != 2 || len(f.all("contacts")) != 1 {
-		t.Fatalf("communications = %d contacts = %d", len(f.all("communications")), len(f.all("contacts")))
+	if len(f.mail()) != 2 || len(f.all("contacts")) != 1 {
+		t.Fatalf("communications = %d contacts = %d", len(f.mail()), len(f.all("contacts")))
 	}
 
 	// Asking again, for all of it, files nothing twice.
@@ -82,8 +82,8 @@ func TestOlderEmailComesInByPages(t *testing.T) {
 	if got := f.olderNow(); got.Seen != 3 || got.Filed != 0 || got.State != olderDone || got.Since != nil || f.google.search != "" {
 		t.Fatalf("second run = %+v search %q", got, f.google.search)
 	}
-	if len(f.all("communications")) != 2 {
-		t.Fatalf("communications = %d", len(f.all("communications")))
+	if len(f.mail()) != 2 {
+		t.Fatalf("communications = %d", len(f.mail()))
 	}
 }
 
@@ -100,7 +100,7 @@ func TestOlderEmailWaitsWhenGoogleSaysSlowDown(t *testing.T) {
 	f.google.set(messages+"/o1", gmailBody("o1", "ada@lovelace.io", me, "Older", "second"))
 	f.sync()
 	f.sync()
-	if got := f.olderNow(); got.Seen != 3 || got.Filed != 2 || got.Error != "" || len(f.all("communications")) != 2 {
+	if got := f.olderNow(); got.Seen != 3 || got.Filed != 2 || got.Error != "" || len(f.mail()) != 2 {
 		t.Fatalf("after the wait = %+v", got)
 	}
 }

@@ -284,6 +284,12 @@ call "$ORG/google" | grep -q '"keep_unmatched":false' || fail "a new mailbox kee
 call -X PATCH "$ORG/google/sam@ourco.com" -d '{"keep_unmatched":true}' | grep -q '"keep_unmatched":true' || fail "the choice is not saved"
 call -X POST "$ORG/google/sync" >/dev/null
 call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'Pricing question' && echo "email on the contact"
+call "$ORG/data/tasks/records?filter=type:Email&filter=contact_id:$ADA" > "$WORK/email"
+[ "$(json records.0.fields.name <"$WORK/email")" = "Pricing question" ] || fail "an email is not a task of type Email on its contact"
+[ "$(json records.0.fields.status <"$WORK/email") $(json records.0.fields.completed_at <"$WORK/email")" = "Completed 2026-12-11T14:40:00Z" ] ||
+  fail "an email does not come in completed at its own time: $(cat "$WORK/email")"
+call "$ORG/data/tasks/records?not=type:Email" | grep -q 'Pricing question' && fail "emails are not left out when asked"
+echo "each email is a task, completed at its own time"
 # The one to Grace, who is nobody's contact, waits; an assistant files it on Ada, and a contact with her address takes it.
 MAIL=$(keyed "$ORG/emails/unfiled" | json emails.0.id)
 [ "$(keyed "$ORG/emails/unfiled?search=following" | json emails.0.person)" = grace@navy.example ] || fail "email that matches nobody is not under Unfiled"
@@ -313,7 +319,7 @@ off_while() {
 }
 arrive() { curl -sf -X POST "http://127.0.0.1:$FAKE_PORT/arrive?count=$1" -d '' >/dev/null; }
 long_stop() { arrive 150; curl -sf -X POST "http://127.0.0.1:$FAKE_PORT/forget" -d '' >/dev/null; }
-filed() { call "$ORG/export" | grep -o '"subject":"While you were away' | wc -l; }
+filed() { call "$ORG/export" | grep -o '"name":"While you were away' | wc -l; }
 caught_up() { for _ in 1 2 3; do call -X POST "$ORG/google/sync" >/dev/null; done; }
 off_while arrive 150
 caught_up
@@ -335,7 +341,8 @@ data = json.load(open(sys.argv[1]))
 rows = {o["name"]: o["rows"] for o in data["objects"]}
 assert any(r["fields"].get("email") == "ada@engines.example" for r in rows["contacts"]), "contact missing"
 assert any(o["rules"] for o in data["objects"]), "rules missing"
-assert any(e["fields"]["subject"] == "Pricing question" for e in data["emails"]), "filed email missing"
+mail = [r["fields"] for r in rows["tasks"] if r["fields"]["type"] == "Email"]
+assert any(m["name"] == "Pricing question" and m["email_from"] == "ada@engines.example" for m in mail), "filed email missing"
 PY
 grep -q -e "$KEY" -e "$TEMP" -e 'typed-secret' -e 'password_hash' -e 'refresh_token' "$WORK/export.json" && fail "a secret is in the export"
 curl -sf -o "$WORK/export.form" "$ORG/export" --data-urlencode "access_token=$(echo "$SESSION" | json access_token)"

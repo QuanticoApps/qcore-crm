@@ -37,6 +37,7 @@ func Module(config Config) platform.Module {
 		if config.ClientID != "" {
 			log.Printf("google sync enabled; redirect URI %s", s.redirectURI())
 		}
+		app.Once("emails as tasks", carryEmails)
 		routes(app, s)
 		unfiledRoutes(app, s)
 	}

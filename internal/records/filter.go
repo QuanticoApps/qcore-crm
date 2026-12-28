@@ -19,6 +19,7 @@ type queryColumn struct {
 type Filter struct {
 	Field string
 	Value string
+	Not   bool // keeps the other rows instead
 }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
@@ -26,6 +27,11 @@ var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 // clause is the SQL for one filter over the column it names. Days begin and
 // end by the zone.
 func (f Filter) clause(column queryColumn, zone string) (string, []any, error) {
+	if f.Not {
+		f.Not = false
+		clause, args, err := f.clause(column, zone)
+		return "NOT COALESCE((" + clause + "), 0)", args, err
+	}
 	switch {
 	case f.Value == "":
 		return "COALESCE(CAST(" + column.expr + " AS TEXT), '') = ''", nil, nil
