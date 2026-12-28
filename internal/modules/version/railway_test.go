@@ -82,14 +82,14 @@ func TestRailwayLook(t *testing.T) {
 	}
 	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	for _, test := range tests {
-		env := map[string]string{"RAILWAY_PROJECT_ID": "p1", "RAILWAY_GIT_COMMIT_SHA": test.sha, "RAILWAY_GIT_COMMIT_MESSAGE": "Told\n\nmore"}
+		env := map[string]string{"RAILWAY_PROJECT_ID": "p1", "RAILWAY_GIT_COMMIT_SHA": test.sha, "RAILWAY_GIT_COMMIT_MESSAGE": "Told\n\nmore", "QCORE_VERSIONS_URL": github.URL}
 		r := newRailway(Info{}, t.TempDir(), func(name string) string { return env[name] })
-		r.url, r.tree = github.URL, test.tree
+		r.tree = test.tree
 		if got := r.current(); got.Title != test.before || !got.Railway || got.Sure || got.Checker {
 			t.Errorf("%s, before a look: %+v", test.name, got)
 		}
 		up = false
-		if err := r.look(now); err == nil {
+		if err := r.look(now.Add(-lookAgain)); err == nil {
 			t.Errorf("%s: a refusal is not an error", test.name)
 		}
 		if got := r.current(); got.LookFailed == nil || got.Looked != nil || got.Sure || got.Title != test.before {

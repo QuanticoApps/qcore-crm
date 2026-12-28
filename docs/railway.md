@@ -145,7 +145,13 @@ The CRM uses Railway's [public API](https://docs.railway.com/integrations/api). 
 
 If the newer version does not start, the CRM stays away until you put the old program back. In the **Deployments** tab, click the three dots beside the last deployment that worked and choose **Rollback**. That puts back the program, not your data.
 
-To know this, the CRM reads the public list of versions on GitHub when it starts and every six hours. It sends nothing about your install. When GitHub does not answer, the section says it could not look, and the CRM tries again after 15 minutes. **Check now** in the **Update** section looks at once.
+To know this, the CRM asks GitHub when it starts and every six hours. It sends nothing about your install. It asks which change is the newest, at the address git itself uses, and reads that version's number and title from its `versions.txt`. Neither counts against the 60 requests an hour that GitHub's API allows one internet address, which matters because what runs on Railway may share its address with others. The API's list of changes is asked only when that fails, or when the CRM cannot otherwise tell that it runs one of our versions.
+
+When it cannot look, **Updates** says why and when the CRM tries again by itself: after 15 minutes, or later when GitHub asks it to wait longer. **Check now** looks at once, but asks GitHub nothing while GitHub has asked to wait. The service's logs on Railway have a line starting with `could not look for a newer version`, with GitHub's answer.
+
+Versions before 16 used only the API's list. If one keeps saying *Could not look*, update it once by hand, as above.
+
+The CRM does not update itself, even with the switch on, while it cannot tell that it runs one of our versions: a copy with changes of its own would lose them.
 
 These steps follow Railway's documentation on [template updates](https://docs.railway.com/templates/updates), [deploys from GitHub](https://docs.railway.com/deployments/github-autodeploys) and [rollback](https://docs.railway.com/deployments/deployment-actions), and have not been run on a real account.
 

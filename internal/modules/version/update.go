@@ -158,7 +158,12 @@ type view struct {
 	// Sure says the last look worked and is recent, so no Newer means this is the newest.
 	Sure       bool       `json:"sure"`
 	LookFailed *time.Time `json:"look_failed,omitempty"` // when the last look failed, if it did
-	Railway    bool       `json:"railway,omitempty"`     // it runs on Railway, which does the updating
+	// On Railway, why it failed, until when GitHub asked the CRM to wait, and when
+	// the CRM looks again by itself.
+	LookWhy  string     `json:"look_why,omitempty"`
+	LookWait *time.Time `json:"look_wait,omitempty"`
+	NextLook *time.Time `json:"next_look,omitempty"`
+	Railway  bool       `json:"railway,omitempty"` // it runs on Railway, which does the updating
 	// Latest is the newest version on GitHub when this one is not in the list there.
 	Latest *Info `json:"latest,omitempty"`
 	// CanUpdate says the CRM on Railway holds a token to update itself with.

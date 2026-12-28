@@ -44,10 +44,11 @@ func askByItself(dataDir string, status Status) error {
 }
 
 // updateByItself asks Railway for the newest version, when the last look found
-// one not tried before.
+// one not tried before. It does not when this may be a copy with changes of its
+// own, which the newest version would replace.
 func (r *railway) updateByItself(now time.Time) {
 	r.mu.Lock()
-	due := r.deployer != nil && r.seen.Newer != nil && r.seen.LookFailed == nil && !r.last.Going && r.last.SHA != r.newest.SHA
+	due := r.deployer != nil && r.whose == ours && r.seen.Newer != nil && r.seen.LookFailed == nil && !r.last.Going && r.last.SHA != r.newest.sha
 	r.mu.Unlock()
 	if due && autoOn(r.dataDir) {
 		_ = r.update(now) // how it went is told in the Update section

@@ -47,12 +47,21 @@ func TestNewerIsNamedByNumber(t *testing.T) {
 		}
 		return r.current().Newer.Title
 	}
-	for _, unread := range []string{"", "no number here\n", fmt.Sprintf("%d Same number\n", number)} {
+	for _, unread := range []string{"", "no number here\n"} {
 		file = unread
 		if got := newer(); got != "Plain words" {
 			t.Errorf("with the list %q: %q", unread, got)
 		}
 	}
+	// A change that raised no number changed nothing in the program.
+	file = fmt.Sprintf("%d Same number\n", number)
+	if err := r.look(now); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.current(); got.Newer != nil || !got.Sure {
+		t.Errorf("with the same number: %+v", got.Newer)
+	}
+	r.top = top{} // forget what was read, as for another change
 	file = fmt.Sprintf("%d Do a new thing\n%d Older\n", number+1, number)
 	want := fmt.Sprintf("Version %d: Do a new thing", number+1)
 	if got := newer(); got != want {
