@@ -78,6 +78,14 @@ func TestAnEmailComesInAsACompletedTask(t *testing.T) {
 	if unfiled := f.task("m2"); unfiled["name"] != mail.NoSubject || !isUnfiled(unfiled) || unfiled["contact_id"] != nil {
 		t.Errorf("unfiled = %v", unfiled)
 	}
+	// A contact's or account's list has the email, whether or not the Contact column names them.
+	for _, id := range []string{"c1", "c2", "a1", "nobody"} {
+		found, err := f.records.Query(f.ctx, mail.Entity, records.QueryRequest{On: id, OnLists: []string{mail.Contacts}})
+		must(t, err)
+		if want := map[bool]int{true: 0, false: 1}[id == "nobody"]; len(found.Records) != want {
+			t.Errorf("on %s: %d rows, want %d", id, len(found.Records), want)
+		}
+	}
 	// The rule holds for a person's edit, not for filing.
 	if err := f.change("m1", map[string]any{"description": "x"}); err == nil {
 		t.Error("a rule on tasks did not hold for a person")

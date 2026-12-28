@@ -61,7 +61,7 @@ func (o object) filters(r *platform.Request) ([]records.Filter, error) {
 	return out, nil
 }
 
-// list reads ?search, ?filter and ?not (any number), ?sort_by, ?sort_dir, ?zone, ?page and ?page_size.
+// list reads ?search, ?filter and ?not (any number), ?on (the rows linked to a contact or account), ?sort_by, ?sort_dir, ?zone, ?page and ?page_size.
 func list(r *platform.Request) (any, error) {
 	o, err := entity(r)
 	if err != nil {
@@ -82,7 +82,10 @@ func list(r *platform.Request) (any, error) {
 	}
 	request := records.QueryRequest{
 		Search: param(r, "search"), Filters: filters, SearchFields: o.searchFields(), SortBy: sortBy, SortDir: direction, Zone: param(r, "zone"),
-		Page: max(r.Int("page", 1), 1), PageSize: r.Int("page_size", 20), HideArchived: true,
+		Page: max(r.Int("page", 1), 1), PageSize: r.Int("page_size", 20), HideArchived: true, On: param(r, "on"),
+	}
+	if o.name == mail.Entity {
+		request.OnLists = []string{mail.Contacts} // an email is also on contacts its Contact does not name
 	}
 	ctx, t := r.Context(), r.Tenant
 	result, err := t.Records.Query(ctx, o.name, request)

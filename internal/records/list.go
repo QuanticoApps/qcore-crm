@@ -22,6 +22,8 @@ const (
 type QueryRequest struct {
 	Search       string
 	Filters      []Filter // all must hold
+	On           string   // keeps the rows linked to this id, through a link field or one of OnLists
+	OnLists      []string // lists of ids kept beside the fields, for On
 	SearchFields []string // default name, else all declared text fields
 	SortBy       string   // default created_at; a link sorts by the linked row's name
 	SortDir      string   // asc or desc; default desc. Empty values come last either way.
@@ -143,6 +145,25 @@ func listClauses(ctx context.Context, tx *sql.Tx, entity string, request QueryRe
 		}
 		parts = append(parts, clause)
 		args = append(args, values...)
+	}
+	if request.On != "" {
+		matches := []string{"0"} // nothing links: no rows
+		for name, spec := range schema.Fields {
+			if spec.Type != "link" {
+				continue
+			}
+			column, err := resolve(name)
+			if err != nil {
+				return "", nil, "", err
+			}
+			matches = append(matches, column.expr+" = ?")
+			args = append(args, request.On)
+		}
+		for _, list := range request.OnLists {
+			matches = append(matches, "EXISTS (SELECT 1 FROM json_each(_extra, '$."+list+"') WHERE value = ?)")
+			args = append(args, request.On)
+		}
+		parts = append(parts, "("+strings.Join(matches, " OR ")+")")
 	}
 	if request.HideArchived {
 		expr := `json_extract(_extra, '$.archived_at')`

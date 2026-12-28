@@ -20,7 +20,7 @@ What it does:
 - Copies new mail only, checked every five minutes.
 - If the CRM was off, asleep or updating, it reads the mail that arrived meanwhile when it comes back, however long it was off, at about 3,600 emails an hour. After a stop of about a week or more, the **Gmail** tab says when the sync stopped and how many emails it has read since.
 - Older mail comes in only when you ask: on the **Gmail** tab choose how far back (30 days, 90 days, a year, everything) and press **Bring in older email**. It works in the background at about 7,000 emails an hour (3,000 when email from people not in the CRM comes in too), so a large mailbox takes hours; the tab shows how far it has got and has a **Stop** button. It keeps the emails the mailbox is set to bring in, never adds people, and never files an email twice.
-- Keeps each email as a [task](screens.md) of type **Email**, on the contact and account it matches. It comes in **Completed**, at the time it was sent. Find it on the **Tasks** tab under **Emails**, and under **Emails** on its contact or account. An email with several of your contacts is one task: its **Contact** is the first of them, and it shows under **Emails** on each.
+- Keeps each email as a [task](screens.md) of type **Email**, on the contact and account it matches. It comes in **Completed**, at the time it was sent. Find it on the **Tasks** tab under **Emails**, or press **Emails** on its contact or account to see only theirs. An email with several of your contacts is one task: its **Contact** is the first of them, and it is in the **Emails** list of each.
 - Files mail only on the contacts and accounts you already have. What happens to mail matching nobody is [your choice](#which-emails-come-in).
 - Keeps who it is from and to, the subject and a 200-character preview. Full text is opt-in per mailbox.
 - Deleting an email's task erases the email from the CRM. It stays in Gmail, and comes back if you bring in older email again.
@@ -43,7 +43,7 @@ Under **Unfiled**, which appears beside **Gmail** when there is email to file:
 - **New contact** in the same box adds the person. However a contact is added, all unfiled email from its address moves to it by itself. That includes people added after you reply to them.
 - **Delete** erases an email from the CRM. It stays in Gmail, and comes back if you bring in older email again.
 
-Attached one to the wrong place? Open **Emails** on that contact or account and press **Move**, or change the contact on the email's row under **Tasks**.
+Attached one to the wrong place? Press **Move** on the email's row under **Tasks**. It takes the email to the contact's own account too.
 
 The choice counts from then on. For what came before, press **Bring in older email**. Going back to the first choice, or disconnecting, brings in no more, and keeps what is under **Unfiled** until you attach or delete it.
 
