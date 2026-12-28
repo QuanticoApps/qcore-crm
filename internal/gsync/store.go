@@ -31,6 +31,7 @@ type Connection struct {
 	NeedsReconnect bool     `json:"needs_reconnect"`
 	AutoAddEmail   bool     `json:"auto_add_email"`
 	StoreBody      bool     `json:"store_body"`
+	KeepUnmatched  bool     `json:"keep_unmatched"` // also bring in email that matches nobody
 	SkipDomains    []string `json:"skip_domains"`
 	Sources        []Source `json:"sources"`
 	Older          *Older   `json:"older,omitempty"` // the last request for older email
@@ -121,11 +122,13 @@ CREATE TABLE IF NOT EXISTS oauth_states (state TEXT PRIMARY KEY, tenant TEXT NOT
 `)
 	if err == nil {
 		// Files made before sign-in could go through a relay lack the first two
-		// columns; files made before missed email was looked for lack the third.
+		// columns; files made before missed email was looked for lack the third, and
+		// files made before email that matches nobody could be kept lack the fourth.
 		for _, column := range []string{
 			`ALTER TABLE oauth_states ADD COLUMN verifier TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE connections ADD COLUMN route TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE sources ADD COLUMN caught_up_at INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE connections ADD COLUMN keep_unmatched INTEGER NOT NULL DEFAULT 0`,
 			`UPDATE sources SET caught_up_at = last_synced_at WHERE caught_up_at = 0`,
 		} {
 			if _, err = db.Exec(column); err != nil && strings.Contains(err.Error(), "duplicate column") {
@@ -214,7 +217,7 @@ ON CONFLICT (tenant, email, source) DO UPDATE SET next_sync_at = 0, last_error =
 func (s *stateStore) connections(ctx context.Context, tenant string) ([]Connection, error) {
 	rows, err := s.db.QueryContext(ctx, `
 SELECT email, refresh_token, access_token, expires_at, needs_reconnect,
-       auto_add_email, store_body, skip_domains, route
+       auto_add_email, store_body, skip_domains, route, keep_unmatched
 FROM connections WHERE tenant = ? ORDER BY email`, tenant)
 	if err != nil {
 		return nil, err
@@ -226,7 +229,7 @@ FROM connections WHERE tenant = ? ORDER BY email`, tenant)
 		var skip string
 		if err := rows.Scan(&connection.Email, &connection.refreshToken, &connection.accessToken, &expires,
 			&connection.NeedsReconnect, &connection.AutoAddEmail,
-			&connection.StoreBody, &skip, &connection.route); err != nil {
+			&connection.StoreBody, &skip, &connection.route, &connection.KeepUnmatched); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -300,9 +303,9 @@ func (s *stateStore) connection(ctx context.Context, tenant, email string) (Conn
 
 func (s *stateStore) saveSettings(ctx context.Context, c Connection) error {
 	_, err := s.db.ExecContext(ctx, `
-UPDATE connections SET auto_add_email = ?, store_body = ?, skip_domains = ?
+UPDATE connections SET auto_add_email = ?, store_body = ?, skip_domains = ?, keep_unmatched = ?
 WHERE tenant = ? AND email = ?`,
-		c.AutoAddEmail, c.StoreBody, strings.Join(c.SkipDomains, " "), c.Tenant, c.Email)
+		c.AutoAddEmail, c.StoreBody, strings.Join(c.SkipDomains, " "), c.KeepUnmatched, c.Tenant, c.Email)
 	return err
 }
 

@@ -310,9 +310,10 @@ func (s *Syncer) Connections(ctx context.Context, tenantID string) ([]Connection
 
 // Settings are the per-mailbox choices; nil leaves one as it is.
 type Settings struct {
-	AutoAddEmail *bool     `json:"auto_add_email,omitempty"`
-	StoreBody    *bool     `json:"store_body,omitempty"`
-	SkipDomains  *[]string `json:"skip_domains,omitempty"`
+	AutoAddEmail  *bool     `json:"auto_add_email,omitempty"`
+	StoreBody     *bool     `json:"store_body,omitempty"`
+	KeepUnmatched *bool     `json:"keep_unmatched,omitempty"`
+	SkipDomains   *[]string `json:"skip_domains,omitempty"`
 }
 
 func (s *Syncer) Configure(ctx context.Context, tenantID, email string, settings Settings) (Connection, error) {
@@ -327,6 +328,9 @@ func (s *Syncer) Configure(ctx context.Context, tenantID, email string, settings
 	}
 	if settings.StoreBody != nil {
 		connection.StoreBody = *settings.StoreBody
+	}
+	if settings.KeepUnmatched != nil {
+		connection.KeepUnmatched = *settings.KeepUnmatched
 	}
 	if settings.SkipDomains != nil {
 		connection.SkipDomains = strings.Fields(strings.ToLower(strings.Join(*settings.SkipDomains, " ")))

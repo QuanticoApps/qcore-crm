@@ -136,7 +136,7 @@
   #panel .setup .paste input { flex:1 1 110px; min-width:0; }
   #panel .wrong { color:#b42318; }
   #panel .wrong:empty { display:none; }
-  #gmail { padding:18px; max-width:620px; }
+  #gmail, #unfiled { padding:18px; max-width:620px; }
   #gmail section { border:1px solid var(--line); border-radius:6px; padding:12px; margin:12px 0; }
   #gmail label { display:block; margin:6px 0; }
   #gmail ol { padding-left:22px; }
@@ -147,6 +147,20 @@
   #gmail .oldertext { margin-bottom:6px; }
   #gmail .keys input { width:100%; }
   #gmail .dim { color:var(--dim); overflow-wrap:anywhere; }
+  #gmail fieldset { margin:10px 0; padding:0; border:0; min-width:0; }
+  #gmail legend { padding:0; font-weight:600; }
+  #gmail .choice { display:flex; gap:8px; align-items:baseline; }
+  #gmail .choice .dim { display:block; }
+  /* The emails that match nobody, each with where to put it. */
+  #unfiled #unfiledsearch { width:100%; }
+  #unfiled article { border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+  #unfiled article .who { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; }
+  #unfiled small, #unfiled .preview { color:var(--dim); }
+  #unfiled .preview { margin:4px 0 8px; white-space:pre-wrap; }
+  #unfiled article button { margin-right:6px; }
+  #unfiled .more { margin:14px 0; }
+  #attachresults { max-height:40vh; overflow:auto; }
+  #attachresults button { display:block; text-align:left; padding:5px 0; }
   code { background:var(--head); padding:1px 4px; border-radius:3px; }
 </style>
 </head>
@@ -215,7 +229,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const store = { get: k => localStorage.getItem("crm." + k), set: (k, v) => localStorage.setItem("crm." + k, v) };
-const state = { skipped:0, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{}, zone:"America/New_York" };
+const state = { skipped:0, unfiled:0, keeping:false, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], links:{}, zone:"America/New_York" };
 
 // The columns shown until "All columns" is ticked.
 const SHORT = {
@@ -273,6 +287,7 @@ function useZone(zone) {
   const timed = name => state.fields.some(f => f.name === name && f.type === "datetime");
   if (!document.querySelector("#sheet tr.draft") && (timed(sorted()?.field) || state.filters.some(f => timed(f.field)))) guard(() => loadRecords())();
   if (state.tab === "~gmail" && !document.querySelector("#gmail .keys")) guard(() => drawGmail())();
+  if (state.tab === "~unfiled") guard(() => drawUnfiled())();
 }
 // restamp shows a row's new "Last modified" after one of its cells is saved.
 function restamp(i, record) {
@@ -503,7 +518,7 @@ async function start() {
   $("app").hidden = false;
   await loadObjects();
   await openTab([store.get("tab"), "c_" + store.get("tab")].find(name => state.objects.some(o => o.name === name)) || "accounts");
-  await countSkipped();
+  await Promise.all([countSkipped(), countUnfiled()]);
 }
 
 // --- tabs -------------------------------------------------------------------
@@ -532,17 +547,29 @@ const rowName = record => record.fields.name || [record.fields.first_name, recor
 
 function drawTabs() {
   const tab = (name, label, onclick) => el("button", { textContent:label, onclick, className: state.tab === name ? "on" : "" });
-  $("tabs").replaceChildren(
+  $("tabs").replaceChildren(...[
     ...state.objects.map(o => tab(o.name, o.label_plural, guard(() => openTab(o.name)))),
     el("span", { className:"spacer" }),
+    (state.unfiled || state.keeping || state.tab === "~unfiled") &&
+      tab("~unfiled", "Unfiled" + (state.unfiled ? " (" + state.unfiled.toLocaleString() + ")" : ""), guard(() => openTab("~unfiled"))),
     tab("~gmail", "Gmail" + (state.skipped ? " (" + state.skipped + " not added)" : ""), guard(() => openTab("~gmail"))),
-  );
+  ].filter(Boolean));
 }
 
 function setSkipped(count) {
   if (count === state.skipped) return;
   state.skipped = count;
   drawTabs();
+}
+// setUnfiled keeps the Unfiled tab: how many emails wait there, and whether a mailbox brings in more.
+function setUnfiled(count, keeping) {
+  if (count === state.unfiled && keeping === state.keeping) return;
+  Object.assign(state, { unfiled:count, keeping });
+  drawTabs();
+}
+async function countUnfiled() {
+  const { total, on } = await api("GET", "/emails/unfiled?page_size=1");
+  setUnfiled(total, on);
 }
 const countSkipped = async () => setSkipped((await api("GET", "/google/skipped")).skipped.length);
 
@@ -555,8 +582,11 @@ async function openTab(name, filters = []) {
   $("panel").hidden = true;
   say("");
   drawTabs();
-  const gmail = name === "~gmail";
-  document.querySelectorAll(".records").forEach(n => n.hidden = gmail);
+  const gmail = name === "~gmail", unfiled = name === "~unfiled";
+  document.querySelectorAll(".records").forEach(n => n.hidden = gmail || unfiled);
+  if (unfiled) { $("title").textContent = "Unfiled"; return drawUnfiled(); }
+  // New email, or a contact just added, may have changed how many wait.
+  if (state.unfiled || state.keeping) guard(countUnfiled)();
   if (gmail) { $("title").textContent = "Gmail"; return drawGmail(); }
   store.set("tab", name);
   const object = state.objects.find(o => o.name === name);
@@ -608,7 +638,7 @@ async function fetchRecords(fields) {
 // first, as when clicking away from it, and a new row not yet saved holds the refresh back.
 let saving = null; // the cell save now on its way, if any
 async function refresh() {
-  if (state.tab === "~gmail") return;
+  if (state.tab[0] === "~") return;
   if (document.querySelector("#sheet tr.draft")) return say("Finish the new row first", true);
   document.activeElement?.blur();
   // A save that fails says why and puts the list back itself.
@@ -1939,8 +1969,116 @@ async function showEmails(record) {
       el("strong", { textContent: m.fields.subject || "(no subject)" }), el("br"),
       el("small", { textContent: m.fields.from + " → " + [].concat(m.fields.to || []).join(", ") }), el("br"),
       el("small", { textContent: showTime(m.fields.at) }),
-      el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }))),
+      el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }),
+      action("Move", () => attachEmail(m, async () => { if (showsPanel("emails")) await showEmails(record); })))),
     ...(mail.length ? [] : [el("p", { textContent:"No emails yet." })]));
+}
+
+// --- unfiled emails ---------------------------------------------------------
+
+// attachEmail asks which contact or account an email goes to. From the Unfiled list it also offers the same
+// person's other unfiled emails, and to add the person as a new contact.
+function attachEmail(mail, done) {
+  const results = el("div", { id:"attachresults" });
+  const others = (mail.same_person || 1) - 1;
+  const [along, alongBox] = tick("Also attach the other " + (others === 1 ? "unfiled email" : others + " unfiled emails") + " from " + mail.person, true);
+  const put = (kind, record) => guard(async () => {
+    $("dialog").close();
+    const { attached } = await api("POST", "/emails/" + encodeURIComponent(mail.id) + "/attach",
+      { [kind]:record.id, same_person: others > 0 && alongBox.checked });
+    await done();
+    say((attached === 1 ? "Email" : attached + " emails") + " attached to " + rowName(record));
+  });
+  let asked = 0;
+  const search = guard(async text => {
+    const ask = ++asked, query = "/records?" + new URLSearchParams({ page_size:10, ...(text && { search:text }) });
+    const [contacts, accounts] = await Promise.all(["contacts", "accounts"].map(o => api("GET", "/data/" + o + query)));
+    if (ask !== asked) return; // a later search won
+    const list = (title, kind, found, more) => found.records.length ? [el("strong", { textContent:title }),
+      ...found.records.map(r => el("button", { type:"button", className:"link", onclick:put(kind, r),
+        textContent: rowName(r) + (r.fields[more] ? " · " + r.fields[more] : "") }))] : [];
+    results.replaceChildren(...list("Contacts", "contact_id", contacts, "email"), ...list("Accounts", "account_id", accounts, "domain"));
+    if (!results.children.length) results.textContent = "Nothing found.";
+  });
+  open(...[el("strong", { textContent:(mail.person ? "Attach" : "Move") + " “" + (mail.fields.subject || "(no subject)") + "”" }),
+    el("input", { type:"search", id:"attachsearch", placeholder:"Search contacts and accounts", oninput: e => search(e.target.value) }), results,
+    others > 0 && along,
+    mail.person && el("small", { style:"color:var(--dim)", textContent:"Replies follow the email. A new conversation from " + mail.person +
+      " still comes to Unfiled until a contact has that address." }),
+    el("div", { className:"row" },
+      mail.person && el("button", { type:"button", id:"attachnew", textContent:"New contact", onclick: () => contactFor(mail, done) }),
+      el("button", { value:"cancel", textContent:"Cancel" }))].filter(Boolean));
+  search("");
+}
+
+// contactFor adds the person an unfiled email is with. The server then files all their unfiled email on them.
+function contactFor(mail, done) {
+  const first = el("input", { value:mail.first_name }), last = el("input", { value:mail.last_name });
+  const email = el("input", { type:"email", value:mail.person, readOnly:true });
+  ask("New contact", [row("First name", first), row("Last name", last), row("Email", email),
+    el("small", { style:"color:var(--dim)", textContent:"All unfiled email from this address goes to the new contact." })], async () => {
+    const made = await api("POST", "/data/contacts/records", { first_name:first.value.trim(), last_name:last.value.trim(), email:mail.person });
+    await done();
+    say("Added " + rowName(made) + " and attached their email");
+  }, "Add");
+}
+
+// drawUnfiled lists the emails that match nobody, newest first. more adds the next page under those shown.
+let unfiledPage = 1, unfiledSearch = "", unfiledAsk = 0;
+async function drawUnfiled(more) {
+  const ask = ++unfiledAsk, old = $("unfiled");
+  if (!old) unfiledSearch = "";
+  const page = more ? unfiledPage + 1 : 1;
+  const query = new URLSearchParams({ page, page_size:50, ...(unfiledSearch && { search:unfiledSearch }) });
+  const found = await api("GET", "/emails/unfiled?" + query);
+  if (state.tab !== "~unfiled" || ask !== unfiledAsk) return;
+  unfiledPage = page;
+  if (unfiledSearch) await countUnfiled(); else setUnfiled(found.total, found.on);
+  const again = () => state.tab === "~unfiled" ? drawUnfiled() : countUnfiled();
+  const shown = found.emails.map(m => el("article", {},
+    el("div", { className:"who" },
+      el("strong", { textContent: m.fields.direction === "outbound" ? "To " + (m.person_name || m.person) : m.person_name || m.person }),
+      el("small", { textContent:showTime(m.fields.at) })),
+    m.person_name && el("div", {}, el("small", { textContent:m.person })),
+    el("div", { textContent:m.fields.subject || "(no subject)" }),
+    el("div", { className:"preview", textContent:m.fields.snippet || "" }),
+    el("button", { textContent:"Attach", onclick: () => attachEmail(m, again) }),
+    m.same_person > 1 && el("small", { textContent:m.same_person + " unfiled from this person " }),
+    sure("Delete", "Erase it from the CRM? It stays in Gmail.", async () => {
+      await api("DELETE", "/emails/unfiled/" + encodeURIComponent(m.id));
+      await again();
+      say("Deleted");
+    })));
+  const next = page < found.total_pages && el("button", { className:"more", textContent:"Show more", onclick: guard(() => drawUnfiled(true)) });
+  if (more && old) {
+    old.querySelector(".more")?.remove();
+    old.querySelector("#unfiledlist").append(...shown);
+    if (next) old.querySelector("#unfiledlist").after(next);
+    return;
+  }
+  const list = el("div", { id:"unfiledlist" }, ...shown);
+  if (!shown.length) list.append(el("p", { textContent: unfiledSearch ? "Nothing found." : found.on ? "No unfiled emails. Everything that came in has a place."
+    : "No unfiled emails. To bring in email from people not in the CRM, choose that for a mailbox on the Gmail tab." }));
+  const search = old?.querySelector("#unfiledsearch") || el("input", { type:"search", id:"unfiledsearch", placeholder:"Search by person, subject or text",
+    oninput: guard(async e => { unfiledSearch = e.target.value.trim(); await drawUnfiled(); }) });
+  // While a search is typed only the list under it changes, so the box keeps its place.
+  if (old) {
+    old.querySelector(".more")?.remove();
+    old.querySelector("#unfiledlist").replaceWith(list);
+    if (next) list.after(next);
+    old.querySelector("#unfiledall").hidden = !state.unfiled;
+    return;
+  }
+  $("sheet").replaceChildren(el("div", { id:"unfiled" },
+    el("p", { textContent:"Email with people who match no contact or account. Attach one to put it where it belongs, or delete it. " +
+      "Add a contact with the person's address, here or on Contacts, and all their email moves to it by itself." }),
+    search, list, next,
+    el("p", { id:"unfiledall", hidden:!state.unfiled }, sure("Delete all", "Erase every unfiled email from the CRM, also those not shown? They stay in Gmail.", async () => {
+      const { deleted } = await api("DELETE", "/emails/unfiled");
+      unfiledSearch = search.value = "";
+      await again();
+      say(deleted + " deleted");
+    }))));
 }
 
 // --- Gmail ------------------------------------------------------------------
@@ -1953,13 +2091,13 @@ function gapText(gap) {
       : gap.found ? "It has caught up: " + found + " from then on " + (gap.found === 1 ? "was" : "were") + " read."
       : "No email had arrived.");
 }
-// olderText says how far a mailbox's older email has got.
-function olderText(o) {
+// olderText says how far a mailbox's older email has got. all is whether it keeps email that matches nobody.
+function olderText(o, all) {
   if (!o) return "Only new email is copied. To add what came before, choose how far back:";
   const reach = o.since ? "since " + showDay(o.since) : "of any age";
-  const counts = o.seen.toLocaleString() + " looked at, " + o.filed.toLocaleString() + " filed";
+  const counts = o.seen.toLocaleString() + " looked at, " + o.filed.toLocaleString() + (all ? " kept" : " filed");
   if (o.state === "running") return "Bringing in older email " + reach + ": " + counts + " so far. " +
-    (o.error ? "Waiting: " + o.error + ". It carries on by itself." : "It works in the background, about 7,000 emails an hour.");
+    (o.error ? "Waiting: " + o.error + ". It carries on by itself." : "It works in the background, about " + (all ? "3,000" : "7,000") + " emails an hour.");
   return (o.state === "done" ? "Older email " + reach + " is in: " : "Stopped: ") + counts + ". To run it again, choose how far back:";
 }
 
@@ -2017,9 +2155,17 @@ async function drawGmail(changeKeys) {
   }
   const act = (textContent, className, fn) => el("button", { textContent, className, onclick: guard(fn) });
   for (const c of status.connections) {
-    const set = (key, value) => guard(async () => { await api("PATCH", "/google/" + encodeURIComponent(c.email), { [key]:value }); say("Saved"); })();
+    const set = (key, value) => guard(async () => { await api("PATCH", "/google/" + encodeURIComponent(c.email), { [key]:value }); if (key === "store_body") await drawGmail(); say("Saved"); })();
     const box2 = (key, text) => el("label", {}, el("input", { type:"checkbox", checked:c[key], 
       onchange: e => set(key, e.target.checked) }), " " + text);
+    const choice = (all, title, about) => el("label", { className:"choice" },
+      el("input", { type:"radio", name:"keep " + c.email, checked:c.keep_unmatched === all, onchange: guard(async () => {
+        await api("PATCH", "/google/" + encodeURIComponent(c.email), { keep_unmatched:all });
+        await countUnfiled();
+        await drawGmail();
+        say(all ? "Saved. From now on, email from people not in the CRM comes in under Unfiled."
+          : "Saved." + (state.unfiled ? " The email already under Unfiled stays until you attach or delete it." : ""));
+      }) }), el("span", {}, title, el("small", { className:"dim", textContent:about })));
     const source = c.sources[0] || {};
     const olderPath = "/google/older/" + encodeURIComponent(c.email);
     const running = c.older && c.older.state === "running";
@@ -2030,17 +2176,24 @@ async function drawGmail(changeKeys) {
         : source.last_error ? "Last check failed: " + source.last_error
         : source.last_synced_at ? "Last checked " + showTime(source.last_synced_at) : "Not checked yet" }),
       source.gap && el("div", { textContent:gapText(source.gap) }),
+      el("fieldset", {}, el("legend", { textContent:"Which emails come in" }),
+        choice(false, "Only from people already in the CRM",
+          "Email with someone who is a contact, or whose company is an account. The rest stays in Gmail only."),
+        choice(true, "Also from people not in the CRM",
+          "The same, and also email that matches nobody. It waits under Unfiled until you attach it to a contact or account. " +
+          "The CRM then holds " + (c.store_body ? "the full text" : "the subject and a short preview") + " of email from people you never added, which can include private mail. " +
+          "Left out: newsletters, mailing lists, automatic or shared senders such as noreply@ and info@, and your own company's addresses.")),
       box2("auto_add_email", "Add new people after you reply to them"),
-      box2("store_body", "Keep the full text of emails"),
+      box2("store_body", "Keep the full text of emails" + (c.keep_unmatched ? ", unfiled ones too" : "")),
       el("div", { className:"older" },
-        el("div", { className:"oldertext", textContent:olderText(c.older) }),
+        el("div", { className:"oldertext", textContent:olderText(c.older, c.keep_unmatched) }),
         running ? act("Stop", "", async () => { await api("DELETE", olderPath); await drawGmail(); })
           : el("span", {}, howFar, " ", act("Bring in older email", "", async () => {
               await api("POST", olderPath, { days:Number(howFar.value) });
               await drawGmail();
-              say("Started. Only email with people already in the CRM is kept.");
+              say(c.keep_unmatched ? "Started. Email from people not in the CRM goes to Unfiled." : "Started. Only email with people already in the CRM is kept.");
             }))),
-      sure("Disconnect", "Emails already copied stay.", async () => {
+      sure("Disconnect", "Emails already copied stay" + (state.unfiled ? ", unfiled ones too." : "."), async () => {
         await api("DELETE", "/google/" + encodeURIComponent(c.email));
         await drawGmail();
       })));
@@ -2078,7 +2231,7 @@ async function drawGmail(changeKeys) {
     const { connections } = await api("GET", "/google");
     if (state.tab !== "~gmail" || !box.isConnected) return;
     if (!connections.some(c => c.older && c.older.state === "running")) return drawGmail();
-    box.querySelectorAll(".oldertext").forEach((node, i) => { if (connections[i]) node.textContent = olderText(connections[i].older); });
+    box.querySelectorAll(".oldertext").forEach((node, i) => { if (connections[i]) node.textContent = olderText(connections[i].older, connections[i].keep_unmatched); });
     gmailTimer = setTimeout(guard(follow), 5000);
   };
   if (status.connections.some(c => c.older && c.older.state === "running")) gmailTimer = setTimeout(guard(follow), 5000);

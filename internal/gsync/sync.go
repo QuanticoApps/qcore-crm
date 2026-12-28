@@ -170,6 +170,7 @@ func ensureIndexes(ctx context.Context, service *records.Service) error {
 	for _, index := range [][2]string{
 		{"contacts", "email"}, {"accounts", "domain"},
 		{"communications", "thread_id"}, {"communications", "account_id"},
+		{"communications", unfiledFrom},
 	} {
 		if _, err := service.RegisterIndex(ctx, index[0], index[1]); err != nil {
 			return fmt.Errorf("index %s.%s: %w", index[0], index[1], err)

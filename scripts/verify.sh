@@ -274,8 +274,24 @@ LINK=$(call -X POST "$ORG/google/connect" | json url)
 curl -sfL "$LINK" | grep -q 'sam@ourco.com is connected' && echo "gmail connected"
 # The first check only bookmarks Gmail; the next one reads the new mail.
 call -X POST "$ORG/google/sync" >/dev/null
+call "$ORG/google" | grep -q '"keep_unmatched":false' || fail "a new mailbox keeps email that matches nobody"
+call -X PATCH "$ORG/google/sam@ourco.com" -d '{"keep_unmatched":true}' | grep -q '"keep_unmatched":true' || fail "the choice is not saved"
 call -X POST "$ORG/google/sync" >/dev/null
 call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'Pricing question' && echo "email on the contact"
+# The one to Grace, who is nobody's contact, waits; an assistant files it on Ada, and a contact with her address takes it.
+MAIL=$(keyed "$ORG/emails/unfiled" | json emails.0.id)
+[ "$(keyed "$ORG/emails/unfiled?search=following" | json emails.0.person)" = grace@navy.example ] || fail "email that matches nobody is not under Unfiled"
+use_tool() { keyed "$ORG/mcp" -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"; }
+use_tool list_unfiled_emails '{}' | grep -q 'Following up' || fail "an assistant does not see unfiled email"
+use_tool attach_email "{\"id\":\"$MAIL\",\"to\":{\"contact_id\":\"$ADA\"}}" | grep -q 'attached\\":1' || fail "an assistant cannot attach an email"
+[ "$(call "$ORG/emails/unfiled" | json total)" = 0 ] || fail "an attached email is still unfiled"
+call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'Following up' || fail "the attached email is not on the contact"
+GRACE=$(call "$ORG/data/contacts/records" -d '{"last_name":"Hopper","email":"other@navy.example"}' | json id)
+call "$ORG/emails/$MAIL/attach" -d "{\"contact_id\":\"$GRACE\"}" >/dev/null
+call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'Following up' && fail "a moved email is still on the first contact"
+call "$ORG/data/contacts/records/$GRACE/emails" | grep -q 'Following up' || fail "a moved email is not on the second contact"
+[ "$(status -X DELETE "$ORG/emails/unfiled/$MAIL")" = 404 ] || fail "a filed email can be erased as unfiled"
+echo "email that matches nobody waits under Unfiled, is attached by an assistant, and can be moved"
 call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'From before you connected' && fail "older email came in unasked"
 call "$ORG/google/skipped" | grep -q '"skipped":\[\]' && echo "nobody skipped"
 call "$ORG/google/older/sam@ourco.com" -d '{"days":90}' | grep -q '"state":"running"' || fail "older email did not start"

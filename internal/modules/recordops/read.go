@@ -148,6 +148,16 @@ func get(r *platform.Request) (any, error) {
 	return record, decorate(r.Context(), r.Tenant, o, []records.Record{record})
 }
 
+// names reports whether an email is on the record now.
+func names(mail records.Record, id string) bool {
+	for _, value := range mail.Fields {
+		if list, ok := value.([]any); value == any(id) || ok && slices.Contains(list, any(id)) {
+			return true
+		}
+	}
+	return false
+}
+
 // emails lists the synced mail linked to a record, newest first.
 func emails(r *platform.Request) (any, error) {
 	o, err := entity(r)
@@ -177,7 +187,8 @@ func emails(r *platform.Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if found {
+		// The history also names records the email has since been moved off.
+		if found && names(mail, id) {
 			out = append(out, mail)
 		}
 	}

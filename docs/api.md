@@ -59,6 +59,9 @@ Paths below start with `/v1/t/{organisation}`.
 | Rules | `GET` or `POST /admin/objects/{object}/rules`, `PATCH` or `DELETE .../rules/{id}` |
 | Rows | `GET` or `POST /data/{object}/records`, `GET`, `PATCH` or `DELETE .../records/{id}` |
 | A row's emails | `GET /data/{object}/records/{id}/emails` |
+| Unfiled emails | `GET /emails/unfiled`, `DELETE /emails/unfiled/{id}`, `DELETE /emails/unfiled` (all of them) |
+| Put an email on a contact or account | `POST /emails/{id}/attach` |
+| Which emails a mailbox brings in | `PATCH /google/{mailbox}` with `{"keep_unmatched":true}` or `false` |
 | Skipped by sync | `GET /google/skipped`, `POST /google/skipped/{email}/add`, `DELETE /google/skipped/{email}` |
 | AI assistants | `POST /mcp` |
 
@@ -67,6 +70,14 @@ Paths below start with `/v1/t/{organisation}`.
 **Sort rows:** add `?sort_by=field&sort_dir=asc` (or `desc`) to `GET /data/{object}/records`. Any field of the object works, and so do `id`, `created_at`, `updated_at`, `created_by` and `updated_by`. The whole list is sorted before it is cut into pages. Text ignores capitals, a link sorts by the linked row's name, and rows with no value come last either way. Without it, or with a field the object does not have, the newest rows come first.
 
 **Filter rows:** add `?filter=field:value` to `GET /data/{object}/records`, as many times as you like; a row must pass them all. Text matches when it contains the value, whatever the case. Choices, links (give the linked row's id), dates, numbers, `true`/`false` and `id` must equal it. For a `datetime`, a day (`?filter=due_date:2026-12-31`) finds every row on that day, with a time or without, and a time finds that moment. An empty value (`?filter=phone:`) finds the rows without one.
+
+**Unfiled emails** are with people who match no contact or account; a mailbox brings them in only when [told to](gmail.md#which-emails-come-in). `GET /emails/unfiled` gives them newest first and takes `?search=`, `?page=` and `?page_size=` (up to 100). `person` is the outside address, and `same_person` counts that person's unfiled emails. To file one:
+
+```sh
+curl -s -H "$AUTH" $ORG/emails/$EMAIL_ID/attach -d '{"contact_id":"cont…","same_person":true}'
+```
+
+Give `contact_id`, `account_id` or both; a contact alone brings its own account. `same_person` also files that person's other unfiled emails. The answer says how many were `attached`. The same call moves an email that is already filed: it leaves the contact and account it was on. Adding a contact with the person's address files all their unfiled email by itself. Deleting an unfiled email erases it from the CRM for good.
 
 **Field types:** `varchar`, `text`, `int`, `float`, `currency`, `bool`, `date`, `datetime`, `email`, `phone`, `url`, `enum` (with `options`), `link` (with `link_entity`).
 
