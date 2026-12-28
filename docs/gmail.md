@@ -33,11 +33,11 @@ What it does:
 Each mailbox on the **Gmail** tab has this choice:
 
 - **Only from people already in the CRM.** Email with someone who is a contact, or whose company is an account. Nothing else is stored. Every mailbox starts this way.
-- **Also from people not in the CRM.** The same, and email that matches nobody too. It waits under the **Unfiled** tab until you attach it. Until then it is an Email task with no contact or account.
+- **Also from people not in the CRM.** The same, and email that matches nobody too. It waits under the **Unfiled** tab until you attach it. That tab shows only while there is email to file. Until then it is an Email task with no contact or account.
 
 The second choice stores email from people you never added, which can include private mail: the subject and preview, or the full text if you keep that. Anyone with your sign-in or a key can read it, and **Export all data** includes it. These are still left out: newsletters and mailing lists, automatic or shared senders such as `noreply@` and `info@`, your own addresses, and domains the mailbox is set to skip.
 
-Under **Unfiled**:
+Under **Unfiled**, which appears beside **Gmail** when there is email to file:
 
 - **Attach** puts an email on a contact or account. The other unfiled emails from the same person go along unless you untick that. Later replies follow their conversation.
 - **New contact** in the same box adds the person. However a contact is added, all unfiled email from its address moves to it by itself. That includes people added after you reply to them.
