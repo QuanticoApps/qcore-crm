@@ -190,6 +190,7 @@ type message struct {
 	from                         person
 	to                           []person
 	sentAt                       time.Time
+	bulk                         bool // a newsletter or mailing list
 }
 
 // parseGmail is false for drafts, spam, trash and messages missing what
@@ -215,6 +216,7 @@ func parseGmail(raw gmailMessage) (message, bool) {
 		from:    from[0],
 		to:      append(parsePeople(headers.header("to")), parsePeople(headers.header("cc"))...),
 		sentAt:  time.UnixMilli(millis).UTC(),
+		bulk:    headers.header("list-unsubscribe") != "" || headers.header("list-id") != "",
 	}, true
 }
 
@@ -224,7 +226,7 @@ func recordID(prefix string, parts ...string) string {
 }
 
 // storeMessage files one message once per tenant. Mail that matches nobody
-// is not stored.
+// is stored only when the mailbox keeps it.
 func (s *Syncer) storeMessage(ctx context.Context, job *job, m message) error {
 	found, wanted, err := s.filing(ctx, job, m, job.connection.AutoAddEmail)
 	if err != nil || !wanted {
@@ -234,9 +236,11 @@ func (s *Syncer) storeMessage(ctx context.Context, job *job, m message) error {
 }
 
 // filing says where a message belongs. It is false for one already stored
-// and for one that matches nobody. It reads the headers only.
+// and for one that matches nobody, unless the mailbox keeps those. It reads
+// the headers only.
 func (s *Syncer) filing(ctx context.Context, job *job, m message, mayAdd bool) (match, bool, error) {
-	if _, exists, err := job.records.GetRecord(ctx, "communications", recordID("gm_", m.rfcID)); err != nil || exists {
+	stored, exists, err := job.records.GetRecord(ctx, "communications", recordID("gm_", m.rfcID))
+	if err != nil || (exists && !isUnfiled(stored.Fields)) {
 		return match{}, false, err
 	}
 	thread, err := job.records.IndexLookup(ctx, "communications", "thread_id", m.rootID, 0)
@@ -256,9 +260,25 @@ func (s *Syncer) filing(ctx context.Context, job *job, m message, mayAdd bool) (
 	if err != nil {
 		return match{}, false, err
 	}
-	if found.empty() && len(thread) > 0 { // a reply stays with its conversation
-		found.accountID, _ = thread[0].Fields["account_id"].(string)
-		found.contactIDs = stringList(thread[0].Fields["resolved_contact_ids"])
+	for _, earlier := range thread { // a reply stays with its conversation
+		if !found.empty() {
+			break
+		}
+		found.accountID, _ = earlier.Fields["account_id"].(string)
+		found.contactIDs = stringList(earlier.Fields["resolved_contact_ids"])
+	}
+	if exists { // unfiled until now: it is moved, not stored again
+		if !found.empty() {
+			place(stored.Fields, found.contactIDs, found.accountID)
+			_, err = job.records.PutRecord(ctx, "communications", stored.ID, stored.Fields, sourceGmail)
+		}
+		return match{}, false, err
+	}
+	if found.empty() && job.connection.KeepUnmatched {
+		if who, keep := job.ours.stranger(m); keep {
+			found.unfiled = &who
+			return found, true, nil
+		}
 	}
 	return found, !found.empty(), nil
 }
@@ -281,6 +301,12 @@ func (s *Syncer) write(ctx context.Context, job *job, m message, found match) er
 	}
 	if found.accountID != "" {
 		fields["account_id"] = found.accountID
+	}
+	if found.unfiled != nil {
+		fields[unfiledFrom] = found.unfiled.email
+		if found.unfiled.name != "" {
+			fields[unfiledName] = found.unfiled.name
+		}
 	}
 	if job.connection.StoreBody {
 		fields["body"] = m.body

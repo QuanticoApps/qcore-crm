@@ -60,14 +60,15 @@ func isRobot(email string) bool {
 // identity is who "we" are for a tenant, and the domains it wants skipped.
 type identity struct {
 	addresses, domains map[string]bool
+	own                map[string]bool // our work domains, without the skipped ones
 }
 
 func identityOf(connections []Connection) identity {
-	ours := identity{addresses: map[string]bool{}, domains: map[string]bool{}}
+	ours := identity{addresses: map[string]bool{}, domains: map[string]bool{}, own: map[string]bool{}}
 	for _, connection := range connections {
 		ours.addresses[connection.Email] = true
 		if domain := domainOf(connection.Email); !freeMail[domain] {
-			ours.domains[domain] = true
+			ours.domains[domain], ours.own[domain] = true, true
 		}
 		for _, domain := range connection.SkipDomains {
 			ours.domains[domain] = true
@@ -142,6 +143,7 @@ func splitName(name, email string) (first, last string) {
 type match struct {
 	contactIDs []string
 	accountID  string
+	unfiled    *person // who it is with, when it matches nobody and is kept all the same
 }
 
 func (m match) empty() bool { return len(m.contactIDs) == 0 && m.accountID == "" }

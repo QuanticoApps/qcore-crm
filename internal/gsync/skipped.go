@@ -203,7 +203,7 @@ func fileEarlier(ctx context.Context, service *records.Service, email, accountID
 	}
 	for _, one := range mail {
 		people := append(stringList(one.Fields["to"]), fmt.Sprint(one.Fields["from"]))
-		if !slices.Contains(people, email) {
+		if !slices.Contains(people, email) || slices.Contains(stringList(one.Fields["resolved_contact_ids"]), contactID) {
 			continue
 		}
 		one.Fields["resolved_contact_ids"] = append(stringList(one.Fields["resolved_contact_ids"]), contactID)

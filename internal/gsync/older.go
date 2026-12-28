@@ -16,7 +16,13 @@ import (
 // mailbox 6,000 quota units a minute: listing costs 5, reading a message's
 // headers 20 and its full text 60. A page of 120 header reads leaves room
 // for the full text of the few that match and for the forward sync.
-const olderPage = 120
+//
+// A mailbox that also keeps email matching nobody has the full text read of
+// nearly every message, so its page is smaller.
+const (
+	olderPage    = 120
+	olderPageAll = 50
+)
 
 const (
 	olderRunning = "running"
@@ -81,7 +87,8 @@ func (s *Syncer) StopOlder(ctx context.Context, tenantID, email string) (Connect
 }
 
 // olderStep reads one page of a mailbox's older mail, newest page first,
-// and files what matches someone already in the CRM. It never adds people.
+// and files what matches someone already in the CRM, or all of it when the
+// mailbox keeps email that matches nobody. It never adds people.
 // A page that fails is read again; nothing is filed twice.
 func (s *Syncer) olderStep(ctx context.Context, tenantID, email string) error {
 	defer s.lock(tenantID, email)()
@@ -113,7 +120,11 @@ func (s *Syncer) olderStep(ctx context.Context, tenantID, email string) error {
 		if current.accessToken, err = s.accessToken(ctx, &current.connection); err != nil {
 			return err
 		}
-		query := url.Values{"maxResults": {strconv.Itoa(olderPage)}}
+		size := olderPage
+		if current.connection.KeepUnmatched {
+			size = olderPageAll
+		}
+		query := url.Values{"maxResults": {strconv.Itoa(size)}}
 		if run.Since != nil {
 			query.Set("q", "after:"+strconv.FormatInt(run.Since.Unix(), 10))
 		}
@@ -169,7 +180,7 @@ func (s *Syncer) olderStep(ctx context.Context, tenantID, email string) error {
 	return s.state.saveOlder(settle, tenantID, email, run, next)
 }
 
-// olderMessage files one older message if it belongs to someone. It reads
+// olderMessage files one older message if it belongs to someone or is kept unfiled. It reads
 // the headers first and the text only when the message will be kept.
 func (s *Syncer) olderMessage(ctx context.Context, job *job, id string) (bool, error) {
 	target := s.urls.gmail + "/messages/" + url.PathEscape(id)

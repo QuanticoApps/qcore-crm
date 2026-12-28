@@ -37,6 +37,7 @@ func Module(config Config) platform.Module {
 			log.Printf("google sync enabled; redirect URI %s", s.redirectURI())
 		}
 		routes(app, s)
+		unfiledRoutes(app, s)
 	}
 }
 
