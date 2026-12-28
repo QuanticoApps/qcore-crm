@@ -222,8 +222,7 @@ func fieldValid(spec FieldSchema, value any) bool {
 			_, err := time.Parse("2006-01-02", text)
 			return err == nil
 		case "datetime":
-			_, err := time.Parse(time.RFC3339, text)
-			return err == nil
+			return ValidDatetime(text)
 		}
 		return true
 	case "number", "float", "currency":

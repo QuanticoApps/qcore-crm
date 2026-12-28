@@ -104,6 +104,10 @@ TASK=$(call "$ORG/data/tasks/records" -d '{"name":"Call back"}')
 [ "$(echo "$TASK" | json fields.status)" = "Open" ] || fail "a new task does not start Open"
 [ "$(status "$ORG/data/tasks/records" -d '{"name":"Bad","status":"Someday"}')" = 400 ] || fail "an unknown task status was taken"
 echo "tasks are built in and start Open"
+[ "$(call "$ORG/data/tasks/records" -d '{"name":"By noon","due_date":"2030-01-31T17:00:00Z"}' | json fields.due_date)" = "2030-01-31T17:00:00Z" ] || fail "a due date does not take a time"
+[ "$(call "$ORG/data/tasks/records" -d '{"name":"That day","due_date":"2030-01-31"}' | json fields.due_date)" = "2030-01-31" ] || fail "a due date sent as a day does not stay one"
+[ "$(call "$ORG/data/tasks/records?filter=due_date:2030-01-31" | json total)" = 2 ] || fail "a day does not find its tasks with and without a time"
+echo "a due date is a day, or a day and a time"
 
 echo "== key and AI assistant =="
 KEY=$(call "$B/v1/auth/keys" -d '{"name":"script"}' | json key)

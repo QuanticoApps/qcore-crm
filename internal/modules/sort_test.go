@@ -81,3 +81,60 @@ func TestListsSortByAnyField(t *testing.T) {
 		t.Errorf("tasks by due date: first %q then %q; reversed %q then %q", date(first[0]), date(first[1]), date(last[0]), date(last[1]))
 	}
 }
+
+// A due date is a day, or a day and a time. Lists put both in order and find
+// them by day, in the zone asked for.
+func TestDueDatesMayHaveATime(t *testing.T) {
+	c := signUp(t)
+	tasks := c.base + "/data/tasks/records"
+	for _, row := range c.do("GET", tasks, nil, 200)["records"].([]any) {
+		c.do("DELETE", tasks+"/"+row.(map[string]any)["id"].(string), nil, 204)
+	}
+	ids := map[string]string{}
+	for name, due := range map[string]string{
+		"day": "2030-01-31", "evening": "2030-02-01T03:00:00Z", "offset": "2030-01-31T09:00:00-05:00", "next": "2030-02-01",
+	} {
+		task := c.do("POST", tasks, map[string]any{"name": name, "due_date": due}, 201)
+		ids[name] = task["id"].(string)
+		if got := task["fields"].(map[string]any)["due_date"]; got != due {
+			t.Errorf("%s: sent %s, got %v", name, due, got)
+		}
+	}
+	c.do("POST", tasks, map[string]any{"name": "none"}, 201)
+	c.do("POST", tasks, map[string]any{"name": "bad", "due_date": "2030-01-31T09:00"}, 400) // no zone
+
+	names := func(query string) string {
+		t.Helper()
+		var out []string
+		for _, row := range c.do("GET", tasks+"?"+query, nil, 200)["records"].([]any) {
+			out = append(out, row.(map[string]any)["fields"].(map[string]any)["name"].(string))
+		}
+		return strings.Join(out, " ")
+	}
+	const sort, eastern = "sort_by=due_date&sort_dir=asc", "&zone=America/New_York"
+	for query, want := range map[string]string{
+		sort:                                 "day offset next evening none", // UTC: the evening is on 1 February
+		sort + eastern:                       "day offset evening next none",
+		"sort_by=due_date" + eastern:         "next evening offset day none",
+		sort + "&filter=due_date:2030-01-31": "day offset",
+		sort + "&filter=due_date:2030-01-31" + eastern: "day offset evening",
+		sort + "&filter=due_date:2030-02-01" + eastern: "next",
+		"filter=due_date:2030-01-31T14:00:00Z":         "offset",
+		"filter=due_date:":                             "none",
+	} {
+		if got := names(query); got != want {
+			t.Errorf("?%s = %q, want %q", query, got, want)
+		}
+	}
+	c.do("GET", tasks+"?zone=Mars/Olympus", nil, 400)
+	c.do("GET", tasks+"?filter=due_date:soon", nil, 400)
+
+	// A rule that names a day holds for a time on it, in the zone it was written in.
+	c.do("POST", c.base+"/admin/objects/tasks/rules", map[string]any{"name": "closed",
+		"conditions": []any{map[string]any{"field_name": "due_date", "operator": "EQUALS", "value": "2030-01-31", "zone": "America/New_York"}},
+		"actions":    []any{map[string]any{"type": "BLOCK_SAVE", "error_message": "We are closed that day"}}}, 201)
+	c.do("PATCH", tasks+"/"+ids["evening"], map[string]any{"status": "Done"}, 422)
+	c.do("PATCH", tasks+"/"+ids["day"], map[string]any{"status": "Done"}, 422)
+	c.do("PATCH", tasks+"/"+ids["next"], map[string]any{"status": "Done"}, 200)
+	c.do("PATCH", tasks+"/"+ids["evening"], map[string]any{"due_date": "2030-02-02"}, 200)
+}
