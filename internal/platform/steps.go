@@ -5,6 +5,17 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
+	"net/http"
+	"time"
+)
+
+// A screen says who it is with screenHeader. While a one-time step runs, it is
+// told so with finishingHeader and asks again, where it would sit blank. A
+// program waits as for any slow answer, so that nothing it sends is turned away.
+const (
+	screenHeader    = "X-Crm-Screen"
+	finishingHeader = "X-Crm-Finishing-Update"
+	screenWait      = time.Second // how long a screen waits before it is told
 )
 
 // step is a change made once to data an earlier version stored.
@@ -32,6 +43,8 @@ func (a *App) catchUp(ctx context.Context, t *Tenant) error {
 	if err != nil || schemas == 0 || done >= len(a.steps) {
 		return err
 	}
+	a.finishing.Store(true)
+	defer a.finishing.Store(false)
 	// Whoever asked first may leave; the work goes on.
 	ctx = context.WithoutCancel(ctx)
 	if err := a.setUp(ctx, t); err != nil {
@@ -39,6 +52,34 @@ func (a *App) catchUp(ctx context.Context, t *Tenant) error {
 		return err
 	}
 	return a.takeSteps(ctx, t)
+}
+
+// openFor opens the tenant a request names. A screen is not kept waiting for a
+// one-time step, even the screen whose request started it.
+func (a *App) openFor(w http.ResponseWriter, r *http.Request) (*Tenant, error) {
+	ctx, id := r.Context(), r.PathValue("tenant")
+	if r.Header.Get(screenHeader) == "" {
+		return a.Tenant(ctx, id)
+	}
+	var t *Tenant
+	var err error
+	opened := make(chan struct{})
+	go func() {
+		defer close(opened)
+		t, err = a.Tenant(context.WithoutCancel(ctx), id)
+	}()
+	for {
+		select {
+		case <-opened:
+			return t, err
+		case <-time.After(screenWait):
+			if a.finishing.Load() {
+				w.Header().Set(finishingHeader, "1")
+				w.Header().Set("Retry-After", "2")
+				return nil, Errorf(http.StatusServiceUnavailable, "Finishing the update. This can take a minute.")
+			}
+		}
+	}
 }
 
 // takeSteps makes every change not made yet. A failure is logged and tried

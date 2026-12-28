@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/fastcrm/qcore/internal/records"
@@ -81,6 +82,8 @@ type App struct {
 	prepared map[string]*records.Service
 	behind   map[string]error // tenants whose stored data is not up to date
 	global   *rstore.Store
+
+	finishing atomic.Bool // a one-time step is running
 }
 
 // Module registers one area's routes, tables, hooks and jobs.
@@ -263,7 +266,7 @@ func (a *App) register(method, path string, access Access, handler Handler) {
 	a.mux.HandleFunc(method+" "+path, func(w http.ResponseWriter, r *http.Request) {
 		request := &Request{Request: r, W: w, App: a}
 		if needsTenant {
-			t, err := a.Tenant(r.Context(), r.PathValue("tenant"))
+			t, err := a.openFor(w, r)
 			if err != nil {
 				writeError(w, err)
 				return

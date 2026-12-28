@@ -1,3 +1,4 @@
+15 Say that an update is finishing, in place of a blank page
 14 Open the filtered email list when pressing Emails on a contact or account
 13 Show the Unfiled tab only when there is email to file
 12 Bring emails in as tasks of type Email
