@@ -23,6 +23,9 @@
   input, select { padding:5px 8px; border:1px solid var(--line); border-radius:4px; background:#fff; }
   [hidden] { display:none !important; }
 
+  #finishing { position:fixed; inset:0; z-index:10; display:flex; flex-direction:column; align-items:center; padding:15vh 20px 0; background:#fff; text-align:center; font-size:15px; }
+  #finishing::before { content:""; width:22px; height:22px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin .7s linear infinite; }
+
   #auth, #reset { max-width:320px; margin:12vh auto; display:flex; flex-direction:column; gap:10px; }
   #auth h1, #reset h1 { margin:0 0 6px; font-size:20px; }
 
@@ -172,6 +175,8 @@
 </head>
 <body>
 
+<!-- Over everything while the CRM makes a one-time change after an update: see call(). -->
+<div id="finishing" role="status" hidden><p>Finishing the update. This can take a minute.</p></div>
 <div id="waiting" hidden style="margin:15vh auto; max-width:340px; padding:0 20px; text-align:center"></div>
 <form id="auth" hidden>
   <h1 id="authtitle">Sign in</h1>
@@ -368,12 +373,30 @@ function busy(response) {
   const wait = Number(response.headers.get("Retry-After")) || 60;
   return "Too many tries from this computer. Try again in " + (wait > 90 ? Math.ceil(wait / 60) + " minutes." : "a minute.");
 }
+// send is fetch for the CRM's own screen. While the CRM makes a one-time change after an update it says so
+// rather than keep the screen waiting; the message shows and the same request is sent again until it is
+// taken. A request refused this way did nothing, so sending it again is safe.
+let held = 0;
+async function send(path, options) {
+  const finishing = response => response.status === 503 && response.headers.has("X-Crm-Finishing-Update");
+  let response = await fetch(path, options);
+  if (!finishing(response)) return response;
+  held++;
+  $("finishing").hidden = false;
+  try {
+    while (finishing(response)) {
+      await new Promise(done => setTimeout(done, 2000));
+      response = await fetch(path, options);
+    }
+    return response;
+  } finally { $("finishing").hidden = !--held; }
+}
 const SIGNED_OUT = "You were signed out. Sign in again.";
 async function call(method, path, body, retried) {
-  const headers = { "Content-Type": "application/json" };
+  const headers = { "Content-Type": "application/json", "X-Crm-Screen": "1" };
   const sent = store.get("access");
   if (sent) headers.Authorization = "Bearer " + sent;
-  const response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const response = await send(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   if (response.status === 401 && sent && !path.startsWith("/v1/auth/login") && !path.startsWith("/v1/auth/register")) {
     // Another tab may have signed in again since: use what it stored.
     if (!retried && store.get("access") !== sent) return call(method, path, body, true);
