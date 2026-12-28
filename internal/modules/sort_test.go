@@ -133,8 +133,8 @@ func TestDueDatesMayHaveATime(t *testing.T) {
 	c.do("POST", c.base+"/admin/objects/tasks/rules", map[string]any{"name": "closed",
 		"conditions": []any{map[string]any{"field_name": "due_date", "operator": "EQUALS", "value": "2030-01-31", "zone": "America/New_York"}},
 		"actions":    []any{map[string]any{"type": "BLOCK_SAVE", "error_message": "We are closed that day"}}}, 201)
-	c.do("PATCH", tasks+"/"+ids["evening"], map[string]any{"status": "Done"}, 422)
-	c.do("PATCH", tasks+"/"+ids["day"], map[string]any{"status": "Done"}, 422)
-	c.do("PATCH", tasks+"/"+ids["next"], map[string]any{"status": "Done"}, 200)
+	c.do("PATCH", tasks+"/"+ids["evening"], map[string]any{"status": "Completed"}, 422)
+	c.do("PATCH", tasks+"/"+ids["day"], map[string]any{"status": "Completed"}, 422)
+	c.do("PATCH", tasks+"/"+ids["next"], map[string]any{"status": "Completed"}, 200)
 	c.do("PATCH", tasks+"/"+ids["evening"], map[string]any{"due_date": "2030-02-02"}, 200)
 }

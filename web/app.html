@@ -275,8 +275,8 @@ function fromClock(text) {
   const at = tries.find(t => clockText(t) === text) ?? tries[0];
   return new Date(at).toISOString().replace(".000Z", "Z");
 }
-// stampText is how one of the STAMPS reads in a cell.
-const stampText = (name, value) => !value || name === "updated_by" ? value || "" : showTime(value);
+// stampText is how one of the STAMPS, or a field the CRM fills in by itself such as Completed, reads in a cell.
+const stampText = (field, value) => !value ? "" : field.type === "date" || field.type === "datetime" ? showDatetime(value) : String(value);
 // useZone puts the times already on the screen in another zone where they stand, so nothing half typed is lost.
 function useZone(zone) {
   if (zone === state.zone) return;
@@ -289,10 +289,11 @@ function useZone(zone) {
   if (state.tab === "~gmail" && !document.querySelector("#gmail .keys")) guard(() => drawGmail())();
   if (state.tab === "~unfiled") guard(() => drawUnfiled())();
 }
-// restamp shows a row's new "Last modified" after one of its cells is saved.
+// restamp shows what the server set on a row, such as "Last modified", after one of its cells is saved.
 function restamp(i, record) {
   const row = document.querySelectorAll("#sheet tbody tr:not(.draft)")[i];
-  row?.querySelectorAll(".stamp").forEach(s => s.textContent = stampText(s.dataset.field, record.fields[s.dataset.field]));
+  row?.querySelectorAll(".stamp").forEach(s =>
+    s.textContent = stampText(STAMPS.concat(state.fields).find(f => f.name === s.dataset.field) || {}, record.fields[s.dataset.field]));
 }
 const TYPES = [["varchar","Text"], ["text","Long text"], ["float","Number"], ["currency","Money"], ["date","Date"], ["datetime","Date/time"],
   ["bool","Yes / No"], ["email","Email"], ["phone","Phone"], ["url","Web address"], ["enum","Choice list"], ["link","Link to another tab"]];
@@ -667,7 +668,7 @@ async function refresh() {
 
 // needed is true while a new row is typed: a field that must be filled in shows then even if it is hidden.
 function columns(needed) {
-  const usable = state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name) && !f.is_read_only);
+  const usable = showable();
   const lists = related();
   if ($("allcols").checked) return usable.concat(lists, STAMPS);
   const hidden = chosen("hide"), order = chosen("order");
@@ -797,8 +798,8 @@ function drawGrid(needed) {
 
 // editor returns the control for one cell and calls commit when it changes.
 function editor(field, value, name, commit) {
-  if (field.stamp) {
-    const cell = el("span", { className:"stamp", textContent: stampText(field.name, value) });
+  if (field.stamp || field.is_read_only) {
+    const cell = el("span", { className:"stamp", textContent: stampText(field, value) });
     cell.dataset.field = field.name;
     return cell;
   }
@@ -1041,7 +1042,7 @@ $("addrow").onclick = () => {
   if (!body) return;
   document.querySelector("#sheet .empty:not(#nocols)")?.remove();
   const draft = {};
-  const cells = columns(true).map(f => el("td", {}, f.related ? "" : editor(f, undefined, "", value => draft[f.name] = value)));
+  const cells = columns(true).map(f => el("td", {}, f.related ? "" : editor(f, f.type === "enum" ? f.default_value : undefined, "", value => draft[f.name] = value)));
   const save = guard(async () => {
     document.activeElement.blur();
     await api("POST", "/data/" + state.tab + "/records", draft);
@@ -1079,7 +1080,7 @@ async function setFilter(field, value, text) {
 }
 
 $("filterbtn").onclick = () => {
-  const fields = editable();
+  const fields = showable();
   const which = options(fields.map(f => [f.name, f.label])); which.id = "filterfield";
   const holder = el("label", {});
   let value;
@@ -1160,8 +1161,10 @@ const NUMBERS = ["int", "float", "currency"];
 const kindName = type => (TYPES.find(t => t[0] === type) || [type, type])[1];
 const fieldsPath = () => "/admin/objects/" + state.tab + "/fields";
 const rulesPath = () => "/admin/objects/" + state.tab + "/rules";
-// The fields a person can set: not timestamps, ids or linked names.
-const editable = () => state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name) && !f.is_read_only);
+// The fields a list can show, and those a person can set: neither timestamps, ids nor linked names. A read-only field,
+// such as a task's Completed, is filled in by the CRM.
+const showable = () => state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name));
+const editable = () => showable().filter(f => !f.is_read_only);
 const labelOf = name => (state.fields.find(f => f.name === name) || { label:name }).label;
 const options = (pairs, value) => {
   const select = el("select", {}, ...pairs.map(([v, textContent]) => el("option", { value:v, textContent })));
@@ -1189,7 +1192,7 @@ function addColumn() {
     which.disabled = !hidden.length;
     return which;
   };
-  const field = pickFrom("colpick", editable().concat(STAMPS), "Every field is already showing");
+  const field = pickFrom("colpick", showable().concat(STAMPS), "Every field is already showing");
   const list = pickFrom("listpick", related(), related().length ? "Every related list is already showing" : "No other tab links to this one");
   ask("Add a column", [
     el("div", { textContent:"Select which field you want to appear." }), row("Field", field),
@@ -1274,7 +1277,7 @@ function redrawPanel() {
   if (showsPanel("columns")) drawColumns();
 }
 const fieldLine = f => el("div", {}, el("strong", { textContent:f.label }), el("br"),
-  el("small", { textContent: f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
+  el("small", { textContent: f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_read_only ? " · filled in by the CRM" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
 async function deleteField(f) {
   await api("DELETE", fieldsPath() + "/" + f.name);
   forget(state.tab, f.name);
@@ -1337,8 +1340,8 @@ function drawColumns() {
 function drawFields() {
   panel("fields", "Fields · " + tabLabel(),
     el("button", { className:"primary", id:"newfield", textContent:"+ New field", onclick:newField }),
-    ...editable().sort((a, b) => b.is_custom - a.is_custom).map(f => item(fieldLine(f),
-      action("Edit", () => editField(f)),
+    ...showable().sort((a, b) => b.is_custom - a.is_custom).map(f => item(fieldLine(f),
+      !f.is_read_only && action("Edit", () => editField(f)),
       f.is_custom && sure("Delete", FIELD_GOES, () => deleteField(f)))));
 }
 

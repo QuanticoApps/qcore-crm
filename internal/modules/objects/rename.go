@@ -98,7 +98,9 @@ func (m *module) markEarlier(ctx context.Context, t *platform.Tenant) error {
 					continue
 				}
 				err := one(object.Name+"."+from, func() error {
-					if builtIn(object.Name, from) {
+					// Tasks got built-in fields after names were marked; what the
+					// owner had under those names makes room.
+					if builtIn(object.Name, from) && !(object.Name == "tasks" && slices.Contains(addedToTasks, from)) {
 						return platform.Conflict("a built-in field has this name")
 					}
 					if !identifier.MatchString(to) {

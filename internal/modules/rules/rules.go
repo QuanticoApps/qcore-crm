@@ -239,6 +239,7 @@ func save(r *platform.Request, id string) (Rule, error) {
 func Register(app *platform.App) {
 	app.TenantTables(`CREATE TABLE IF NOT EXISTS m_rules (id TEXT PRIMARY KEY, entity TEXT NOT NULL, doc TEXT NOT NULL)`)
 	app.Hook(func(*platform.Tenant) records.Hook { return hook{} })
+	app.Once("rules on task statuses", carryStatuses)
 	app.GuardField(func(ctx context.Context, tx *sql.Tx, entity, field string) error {
 		rules, err := list(ctx, tx, entity)
 		for _, rule := range rules {

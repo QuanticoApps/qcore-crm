@@ -28,7 +28,8 @@ func Module(config Config) platform.Module {
 			if err != nil {
 				return nil, err
 			}
-			return t.Records, nil
+			// Email waits until what an earlier version stored is in today's form.
+			return t.Records, t.Behind
 		}
 		app.Job("google-sync", time.Minute, func(ctx context.Context, t *platform.Tenant) error {
 			return s.RunDue(ctx, t.ID)

@@ -252,6 +252,11 @@ func (m *module) updateField(r *platform.Request) (any, error) {
 	if err := json.Unmarshal(encoded, &f); err != nil {
 		return nil, platform.BadRequest("invalid field: %v", err)
 	}
+	for _, choice := range keptChoices(f) {
+		if !slices.Contains(f.Options, choice) {
+			return nil, platform.BadRequest("%q is used by the CRM itself and cannot be taken out of %s", choice, f.Label)
+		}
+	}
 	f.UpdatedAt = now()
 	if err := define(r, &f, false); err != nil {
 		return nil, err

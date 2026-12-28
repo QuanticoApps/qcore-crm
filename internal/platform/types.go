@@ -36,6 +36,9 @@ type Tenant struct {
 	ID      string
 	Records *records.Service
 	DB      rstore.Engine
+	// Behind is why data from an earlier version is not in today's form yet, or
+	// nil. Nothing may be written on its own while it is set.
+	Behind error
 }
 
 // Error carries an HTTP status to the client.
