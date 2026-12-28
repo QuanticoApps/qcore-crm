@@ -286,6 +286,9 @@ call -X POST "$ORG/google/sync" >/dev/null
 call "$ORG/data/contacts/records/$ADA/emails" | grep -q 'Pricing question' && echo "email on the contact"
 call "$ORG/data/tasks/records?filter=type:Email&filter=contact_id:$ADA" > "$WORK/email"
 [ "$(json records.0.fields.name <"$WORK/email")" = "Pricing question" ] || fail "an email is not a task of type Email on its contact"
+# What pressing Emails on a contact lists.
+[ "$(call "$ORG/data/tasks/records?filter=type:Email&on=$ADA" | json records.0.fields.name)" = "Pricing question" ] ||
+  fail "a contact's email list does not have their email"
 [ "$(json records.0.fields.status <"$WORK/email") $(json records.0.fields.completed_at <"$WORK/email")" = "Completed 2026-12-11T14:40:00Z" ] ||
   fail "an email does not come in completed at its own time: $(cat "$WORK/email")"
 call "$ORG/data/tasks/records?not=type:Email" | grep -q 'Pricing question' && fail "emails are not left out when asked"

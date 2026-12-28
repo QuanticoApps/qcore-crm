@@ -85,7 +85,6 @@
   .empty { padding:30px; color:var(--dim); }
 
   #panel { width:min(440px, 60%); border-left:1px solid var(--line); overflow:auto; padding:14px; }
-  #panel article { border-bottom:1px solid var(--line); padding:10px 0; }
   #panel small { color:var(--dim); }
   dialog { border:1px solid var(--line); border-radius:8px; padding:18px; min-width:340px; max-width:440px; }
   dialog form { display:flex; flex-direction:column; gap:10px; }
@@ -237,7 +236,7 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const store = { get: k => localStorage.getItem("crm." + k), set: (k, v) => localStorage.setItem("crm." + k, v) };
-const state = { skipped:0, unfiled:0, keeping:false, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], view:"", links:{}, zone:"America/New_York" };
+const state = { skipped:0, unfiled:0, keeping:false, tenant:"", objects:[], tab:"", fields:[], records:[], page:1, pages:1, search:"", filters:[], view:"", newest:false, links:{}, zone:"America/New_York" };
 
 // The columns shown until "All columns" is ticked.
 const SHORT = {
@@ -594,11 +593,12 @@ async function countUnfiled() {
 }
 const countSkipped = async () => setSkipped((await api("GET", "/google/skipped")).skipped.length);
 
-// openTab shows a tab, with filters already on when it is opened from another tab's row.
-async function openTab(name, filters = []) {
+// openTab shows a tab, with filters already on when it is opened from another tab's row. "asked" is a view of
+// Tasks to show in place of the remembered one, newest first whatever the tab was last sorted by.
+async function openTab(name, filters = [], asked) {
   // Opened from another tab's row, the tasks are all the ones linked to it.
-  const kind = filters.length ? "all" : store.get("taskview") in VIEWS ? store.get("taskview") : "todo";
-  Object.assign(state, { tab:name, page:1, search:"", filters, view:kind, records:[], fields:[] });
+  const kind = asked || (filters.length ? "all" : store.get("taskview") in VIEWS ? store.get("taskview") : "todo");
+  Object.assign(state, { tab:name, page:1, search:"", filters, view:kind, newest:!!asked, records:[], fields:[] });
   $("search").value = "";
   drawFilters();
   drawViews();
@@ -656,7 +656,7 @@ async function fetchRecords(fields) {
   const tab = state.tab;
   const query = new URLSearchParams({ page:state.page, page_size:50 });
   if (state.search) query.set("search", state.search);
-  state.filters.forEach(f => query.append("filter", f.field + ":" + f.value));
+  state.filters.forEach(f => f.param ? query.append(f.param, f.value) : query.append("filter", f.field + ":" + f.value));
   query.set("zone", state.zone);
   if (view()?.query) query.append(...view().query);
   const sort = sorted() || view()?.sort;
@@ -768,11 +768,12 @@ function moveColumn(name, by) {
 const linkName = field => field.replace(/_id$/, "") + "_name";
 
 // The sort of each tab is kept in the browser, like its columns: { field, dir } or nothing.
-const sorted = () => JSON.parse(store.get("sort." + state.tab) || "null");
+const sorted = () => state.newest ? null : JSON.parse(store.get("sort." + state.tab) || "null");
 // sortBy steps a heading through A to Z, Z to A, then back to newest first.
 async function sortBy(name) {
   const now = sorted();
   const next = !now || now.field !== name ? { field:name, dir:"asc" } : now.dir === "asc" ? { field:name, dir:"desc" } : null;
+  state.newest = false; // a sort asked for now holds
   if (next) store.set("sort." + state.tab, JSON.stringify(next));
   else localStorage.removeItem("crm.sort." + state.tab);
   state.page = 1;
@@ -825,7 +826,9 @@ function drawGrid(needed) {
         return saved.fields[f.name]; // what the server stored, for the cell to show
       })))),
     el("td", { className:"act" },
-      emails && el("button", { className:"link", textContent:"Emails", onclick: guard(() => showEmails(record)) }),
+      emails && el("button", { className:"link", textContent:"Emails", onclick: guard(() => openEmails(record)) }),
+      state.tab === "tasks" && record.fields.type === "Email" && el("button", { className:"link", textContent:"Move",
+        title:"Move this email to another contact or account", onclick: () => moveEmail(record) }),
       sure("Delete", "Delete this row?", async () => {
         await api("DELETE", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id));
         await loadRecords();
@@ -2009,18 +2012,18 @@ $("rulesbtn").onclick = guard(drawRules);
 
 // --- emails -----------------------------------------------------------------
 
-async function showEmails(record) {
-  const { emails: mail } = await api("GET", "/data/" + state.tab + "/records/" + encodeURIComponent(record.id) + "/emails");
-  const name = record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ");
-  panel("emails", "Emails · " + name,
-    ...mail.map(m => el("article", {},
-      el("strong", { textContent: m.fields.subject || "(no subject)" }), el("br"),
-      m.fields.from && el("small", { textContent: m.fields.from + " → " + m.fields.to.join(", ") }), m.fields.from && el("br"),
-      el("small", { textContent: showTime(m.fields.at) }),
-      el("div", { textContent: m.fields.body || m.fields.snippet || "", style:"white-space:pre-wrap" }),
-      action("Open", () => openRow("tasks", m.id, m.fields.subject || "(no subject)")), " ",
-      action("Move", () => attachEmail(m, async () => { if (showsPanel("emails")) await showEmails(record); })))),
-    ...(mail.length ? [] : [el("p", { textContent:"No emails yet." })]));
+// openEmails shows a contact's or an account's emails: the Tasks tab in its Emails view, filtered to them. The
+// filter is "on", not the Contact field, which names only the first of the contacts an email is on.
+function openEmails(record) {
+  const [field, label] = state.tab === "contacts" ? ["contact_id", "Contact"] : ["account_id", "Account"];
+  return openTab("tasks", [{ param:"on", field, value:record.id, text: label + ": " + rowName(record) }], "emails");
+}
+// moveEmail moves the email on a task row. Unlike picking a contact in its cell, it brings the contact's account.
+function moveEmail(record) {
+  attachEmail({ id:record.id, fields:{ subject:record.fields.name } }, async () => {
+    await loadRecords();
+    if (state.unfiled) await countUnfiled();
+  });
 }
 
 // --- unfiled emails ---------------------------------------------------------
