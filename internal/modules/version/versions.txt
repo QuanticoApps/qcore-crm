@@ -1,3 +1,4 @@
+19 Log a LinkedIn message you sent from a contact's row
 18 Show the same fields in a new task's panel as on the Tasks tab
 17 Add a task from a contact's or an account's row
 16 Find a newer version when GitHub limits requests, and say why a look failed
