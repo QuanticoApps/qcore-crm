@@ -1,3 +1,4 @@
+17 Add a task from a contact's or an account's row
 16 Find a newer version when GitHub limits requests, and say why a look failed
 15 Say that an update is finishing, in place of a blank page
 14 Open the filtered email list when pressing Emails on a contact or account

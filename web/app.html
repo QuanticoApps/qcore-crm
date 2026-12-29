@@ -96,6 +96,14 @@
   #panel .stack, #panel .stack label { display:flex; flex-direction:column; gap:8px; }
   dialog label > span > * { width:100%; }
   dialog label.tick { flex-direction:row; gap:6px; align-items:center; }
+  /* A new task for a contact or an account. On a phone it takes the whole width. */
+  #taskform textarea { font:inherit; min-height:90px; padding:5px 8px; border:1px solid var(--line); border-radius:4px; resize:vertical; }
+  #taskform label.tick { flex-direction:row; justify-content:flex-start; }
+  #taskform .timed { flex-wrap:wrap; gap:4px; }
+  #taskform .timed input { border:1px solid var(--line); border-radius:4px; }
+  #taskform .picked { text-align:left; overflow-wrap:anywhere; }
+  #taskform .wrong { overflow-wrap:anywhere; }
+  @media (max-width:600px) { #panel:has(#taskform) { width:100%; border-left:0; } }
   #panel .item { display:flex; gap:8px; align-items:flex-start; border-bottom:1px solid var(--line); padding:9px 0; }
   #panel .item div { flex:1; min-width:0; }
   /* A delete question takes its own line under the item, so it never squeezes the name. */
@@ -585,6 +593,10 @@ function related() {
 }
 // The related lists that show before any are chosen under Columns.
 const RELATED = { accounts: ["~contacts.account_id"] };
+// The column on Contacts and Accounts whose button starts a task for the row: see newTask. Like a related list it is no
+// field: nothing is stored in it.
+const ADD_TASK = { name:"~addtask", label:"Add task", addsTask:true };
+const taskColumn = () => state.tab === "contacts" || state.tab === "accounts" ? [ADD_TASK] : [];
 const rowName = record => record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ") || record.id;
 
 function drawTabs() {
@@ -732,7 +744,7 @@ async function refresh() {
 function columns(needed) {
   const usable = showable();
   const lists = related();
-  if ($("allcols").checked) return usable.concat(lists, STAMPS);
+  if ($("allcols").checked) return taskColumn().concat(usable, lists, STAMPS);
   const hidden = chosen("hide"), order = chosen("order");
   const picked = chosen("cols"), off = view()?.off || [];
   let shown = usable.filter(f => !off.includes(f.name) || picked.includes(f.name));
@@ -742,8 +754,9 @@ function columns(needed) {
   }
   shown = shown.concat(lists.filter(l => chosen("cols").includes(l.name) || (RELATED[state.tab] || []).includes(l.name)));
   shown = shown.concat(STAMPS.filter(f => f.name !== "updated_by" || chosen("cols").includes(f.name)));
-  // A column with no place in the saved order goes last.
-  const place = f => order.includes(f.name) ? order.indexOf(f.name) : order.length;
+  shown = taskColumn().concat(shown);
+  // A column with no place in the saved order goes last, but Add task goes first, where it is seen without scrolling.
+  const place = f => order.includes(f.name) ? order.indexOf(f.name) : f.addsTask ? -1 : order.length;
   const must = needed ? usable.filter(f => f.is_required) : [];
   const rest = shown.filter(f => !hidden.includes(f.name));
   // One that had to come back goes first, unless it has a place in the saved order.
@@ -805,7 +818,7 @@ async function sortBy(name) {
 // heading is one column's heading. Clicking it sorts the whole list by that field.
 function heading(f) {
   const label = f.label + (f.is_required ? " *" : "");
-  if (f.related) return el("th", { textContent:label });
+  if (f.related || f.addsTask) return el("th", { textContent:label });
   const sort = sorted(), mine = sort && sort.field === f.name;
   return el("th", { ariaSort: mine ? (sort.dir === "asc" ? "ascending" : "descending") : "none" },
     el("button", { className:"sorter" + (mine ? " on" : ""), textContent: label + (mine ? (sort.dir === "asc" ? " ▲" : " ▼") : ""),
@@ -827,11 +840,14 @@ function drawGrid(needed) {
   const list = (f, record) => el("button", { className:"link cell", textContent:f.label,
     title: f.label + " linked to this " + here.label.toLowerCase(),
     onclick: guard(() => openTab(f.object.name, [{ field:f.field.name, value:record.id, text: f.field.label + ": " + rowName(record) }])) });
+  const addTask = record => el("button", { type:"button", className:"link", textContent:"+ Task",
+    ariaLabel:"Add a task for " + rowName(record), title:"Add a task for " + rowName(record),
+    onclick: guard(e => newTask(record, e.currentTarget)) });
   const head = el("tr", {}, el("th", { className:"num", textContent:"#" }),
     ...fields.map(heading), el("th"));
   const body = el("tbody", {}, ...state.records.map((record, i) => el("tr", {},
     el("td", { className:"num", textContent: (state.page - 1) * 50 + i + 1 }),
-    ...fields.map(f => el("td", {}, f.related ? list(f, record) : editor(f, record.fields[f.name], record.fields[linkName(f.name)],
+    ...fields.map(f => el("td", {}, f.addsTask ? addTask(record) : f.related ? list(f, record) : editor(f, record.fields[f.name], record.fields[linkName(f.name)],
       guard(async value => {
         let saved;
         try {
@@ -1111,7 +1127,7 @@ $("addrow").onclick = async () => {
   if (!body) return;
   document.querySelector("#sheet .empty:not(#nocols)")?.remove();
   const draft = {};
-  const cells = columns(true).map(f => el("td", {}, f.related ? "" : editor(f, f.type === "enum" ? f.default_value : undefined, "", value => draft[f.name] = value)));
+  const cells = columns(true).map(f => el("td", {}, f.related || f.addsTask ? "" : editor(f, f.type === "enum" ? f.default_value : undefined, "", value => draft[f.name] = value)));
   const save = guard(async () => {
     document.activeElement.blur();
     await api("POST", "/data/" + state.tab + "/records", draft);
@@ -1263,7 +1279,7 @@ function addColumn() {
     which.disabled = !hidden.length;
     return which;
   };
-  const field = pickFrom("colpick", showable().concat(STAMPS), "Every field is already showing");
+  const field = pickFrom("colpick", taskColumn().concat(showable(), STAMPS), "Every field is already showing");
   const list = pickFrom("listpick", related(), related().length ? "Every related list is already showing" : "No other tab links to this one");
   ask("Add a column", [
     el("div", { textContent:"Select which field you want to appear." }), row("Field", field),
@@ -1348,7 +1364,7 @@ function redrawPanel() {
   if (showsPanel("columns")) drawColumns();
 }
 const fieldLine = f => el("div", {}, el("strong", { textContent:f.label }), el("br"),
-  el("small", { textContent: f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_read_only ? " · filled in by the CRM" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
+  el("small", { textContent: f.addsTask ? "Button · starts a task for the row" : f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_read_only ? " · filled in by the CRM" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
 async function deleteField(f) {
   await api("DELETE", fieldsPath() + "/" + f.name);
   forget(state.tab, f.name);
@@ -2035,6 +2051,73 @@ $("accountbtn").onclick = guard(() => drawAccount());
 $("addcol").onclick = drawColumns;
 $("fieldsbtn").onclick = () => drawFields();
 $("rulesbtn").onclick = guard(drawRules);
+
+// --- a task for a row -------------------------------------------------------
+
+// taskInput is the box for one field of a new task: { control, read }, where read gives what to save.
+function taskInput(field, value, name, changed) {
+  if (field.type === "link") {
+    const show = text => control.textContent = text || "Choose…";
+    const control = el("button", { type:"button", className:"picked",
+      onclick: () => pick(field, (id, label) => { value = id; show(label); changed(); }) });
+    show(name);
+    return { control, read: () => value };
+  }
+  if (field.type === "bool") {
+    const control = el("input", { type:"checkbox", checked: ["true", "1"].includes(String(value)) });
+    return { control, read: () => control.checked };
+  }
+  const control = field.type === "enum" && field.options ? options([["", ""], ...field.options.map(o => [o, o])], value)
+    : field.type === "text" ? el("textarea", { value: value ?? "" }) : valueInput(field, value);
+  if (field.type === "datetime") return { control, read: control.read };
+  control.required = field.is_required;
+  return { control, read: () => control.value.trim() && NUMBERS.includes(field.type) ? Number(control.value) : control.value.trim() };
+}
+// newTask opens an empty task in the side panel, linked to the row it was asked from: a contact and its account, or an
+// account. Nothing is stored until Save. A task already being typed is never replaced.
+let taskAsks = 0;
+async function newTask(record, opener) {
+  const ask = ++taskAsks, tab = state.tab;
+  const typing = () => showsPanel("task") && $("taskform")?.dataset.changed;
+  const keep = () => { say("Save or close the task you are typing first", true); $("taskform").querySelector("input").focus(); };
+  if (typing()) return keep();
+  const fields = await api("GET", "/metadata/objects/tasks/fields");
+  if (ask !== taskAsks || tab !== state.tab) return; // a later click won
+  if (typing()) return keep();
+  const from = tab === "contacts" ? { contact_id:[record.id, rowName(record)], account_id:[record.fields.account_id, record.fields.account_name] }
+    : { account_id:[record.id, rowName(record)] };
+  const changed = () => form.dataset.changed = "yes";
+  const inputs = fields.filter(f => !f.is_virtual && !f.is_read_only && !HIDDEN.has(f.name) &&
+    (f.type !== "link" || state.objects.some(o => o.name === f.link_entity))).map(f => {
+    const [value, name] = from[f.name] || [f.type === "link" ? null : f.default_value];
+    return { field:f, ...taskInput(f, value, name || value, changed) };
+  });
+  const wrong = el("div", { className:"wrong", role:"alert" });
+  const save = el("button", { className:"primary", id:"tasksave", textContent:"Save" });
+  const back = () => { if (opener.isConnected) opener.focus(); };
+  const form = el("form", { id:"taskform", className:"stack", oninput:changed, onsubmit: async e => {
+    e.preventDefault();
+    save.disabled = true;
+    wrong.textContent = "";
+    try {
+      const task = {};
+      for (const { field, read } of inputs) {
+        const value = read();
+        if (value !== "" && value !== null && value !== undefined) task[field.name] = value;
+      }
+      await api("POST", "/data/tasks/records", task);
+      if (form.isConnected) { $("panel").hidden = true; back(); }
+      say("Task added for " + rowName(record));
+    } catch (error) { wrong.textContent = error.message; }
+    save.disabled = false;
+  } }, ...inputs.map(({ field, control }) => {
+    const label = field.label + (field.is_required ? " *" : "");
+    return field.type === "bool" ? el("label", { className:"tick" }, control, label) : row(label, control);
+  }), wrong, el("div", {}, save));
+  panel("task", "New task", form);
+  $("panel").scrollTo(0, 0);
+  form.querySelector("input")?.focus();
+}
 
 // --- emails -----------------------------------------------------------------
 
