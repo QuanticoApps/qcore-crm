@@ -8,6 +8,9 @@ Put your own copy online with one button. The CRM is free to use for your own bu
 
 [![Deploy on Railway](https://railway.com/button.svg)][railway]
 
+> [!IMPORTANT]
+> **Get your password from the log.** When the deployment is done, open its **Deploy Logs** on Railway and copy the password after `Temporary password:`. Only the first deployment shows it. Sign in with it and the email you typed. [See each step](docs/railway.md#install-with-the-button), or [make a new password](docs/railway.md#forgot-your-password) if you missed it.
+
 It brings the parts every CRM needs:
 
 - Accounts, contacts, tasks, and objects of your own
