@@ -1,3 +1,4 @@
+18 Show the same fields in a new task's panel as on the Tasks tab
 17 Add a task from a contact's or an account's row
 16 Find a newer version when GitHub limits requests, and say why a look failed
 15 Say that an update is finishing, in place of a blank page

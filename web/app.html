@@ -584,9 +584,9 @@ async function loadObjects() {
 const links = fields => fields.filter(f => f.type === "link" && !f.is_virtual);
 // related is the related lists this tab can show as columns: one for each tab whose rows can link to a
 // row of this one, through each field that does. Its cell opens that tab filtered to the rows linked to the row.
-function related() {
-  const found = state.objects.filter(o => o.name !== state.tab).flatMap(o =>
-    (state.links[o.name] || []).filter(f => f.link_entity === state.tab).map(f => ({ object:o, field:f })));
+function related(tab = state.tab) {
+  const found = state.objects.filter(o => o.name !== tab).flatMap(o =>
+    (state.links[o.name] || []).filter(f => f.link_entity === tab).map(f => ({ object:o, field:f })));
   const twice = object => found.filter(l => l.object === object).length > 1;
   return found.map(({ object, field }) => ({ name:"~" + object.name + "." + field.name, type:"related", related:true, object, field,
     label: object.label_plural + (twice(object) ? " by " + field.label : "") }));
@@ -596,7 +596,7 @@ const RELATED = { accounts: ["~contacts.account_id"] };
 // The column on Contacts and Accounts whose button starts a task for the row: see newTask. Like a related list it is no
 // field: nothing is stored in it.
 const ADD_TASK = { name:"~addtask", label:"Add task", addsTask:true };
-const taskColumn = () => state.tab === "contacts" || state.tab === "accounts" ? [ADD_TASK] : [];
+const taskColumn = (tab = state.tab) => tab === "contacts" || tab === "accounts" ? [ADD_TASK] : [];
 const rowName = record => record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ") || record.id;
 
 function drawTabs() {
@@ -742,19 +742,21 @@ async function refresh() {
 
 // needed is true while a new row is typed: a field that must be filled in shows then even if it is hidden.
 function columns(needed) {
-  const usable = showable();
-  const lists = related();
-  if ($("allcols").checked) return taskColumn().concat(usable, lists, STAMPS);
-  const hidden = chosen("hide"), order = chosen("order");
-  const picked = chosen("cols"), off = view()?.off || [];
+  if ($("allcols").checked) return taskColumn().concat(showable(), related(), STAMPS);
+  return layout(state.tab, state.fields, view()?.off, needed);
+}
+// layout is the columns chosen for a tab, whichever tab is open. fields is that tab's fields, off the ones left out until chosen.
+function layout(tab, fields, off = [], needed = false) {
+  const usable = showable(fields), lists = related(tab);
+  const [hidden, order, picked] = ["hide", "order", "cols"].map(list => chosen(list, tab, fields));
   let shown = usable.filter(f => !off.includes(f.name) || picked.includes(f.name));
-  if (state.tab in SHORT) {
-    const short = SHORT[state.tab].map(n => usable.find(f => f.name === n)).filter(Boolean);
+  if (tab in SHORT) {
+    const short = SHORT[tab].map(n => usable.find(f => f.name === n)).filter(Boolean);
     shown = short.concat(usable.filter(f => f.is_custom || (picked.includes(f.name) && !short.includes(f))));
   }
-  shown = shown.concat(lists.filter(l => chosen("cols").includes(l.name) || (RELATED[state.tab] || []).includes(l.name)));
-  shown = shown.concat(STAMPS.filter(f => f.name !== "updated_by" || chosen("cols").includes(f.name)));
-  shown = taskColumn().concat(shown);
+  shown = shown.concat(lists.filter(l => picked.includes(l.name) || (RELATED[tab] || []).includes(l.name)));
+  shown = shown.concat(STAMPS.filter(f => f.name !== "updated_by" || picked.includes(f.name)));
+  shown = taskColumn(tab).concat(shown);
   // A column with no place in the saved order goes last, but Add task goes first, where it is seen without scrolling.
   const place = f => order.includes(f.name) ? order.indexOf(f.name) : f.addsTask ? -1 : order.length;
   const must = needed ? usable.filter(f => f.is_required) : [];
@@ -768,9 +770,9 @@ function columns(needed) {
 // and one that matches nothing is ignored.
 const follow = (name, known) => known.includes(name) ? name :
   [name.replace(/^(~?)/, "$1c_"), name.replace(".", ".c_"), name.replace(/^~/, "~c_").replace(".", ".c_")].find(n => known.includes(n)) || name;
-const chosen = list => {
-  const saved = store.get(list + "." + state.tab) ?? (state.tab.startsWith("c_") ? store.get(list + "." + state.tab.slice(2)) : null);
-  const known = state.fields.map(f => f.name).concat(related().map(l => l.name));
+const chosen = (list, tab = state.tab, fields = state.fields) => {
+  const saved = store.get(list + "." + tab) ?? (tab.startsWith("c_") ? store.get(list + "." + tab.slice(2)) : null);
+  const known = fields.map(f => f.name).concat(related(tab).map(l => l.name));
   return JSON.parse(saved || "[]").map(name => follow(name, known));
 };
 const choose = (list, names) => store.set(list + "." + state.tab, JSON.stringify(names));
@@ -1250,7 +1252,7 @@ const fieldsPath = () => "/admin/objects/" + state.tab + "/fields";
 const rulesPath = () => "/admin/objects/" + state.tab + "/rules";
 // The fields a list can show, and those a person can set: neither timestamps, ids nor linked names. A read-only field,
 // such as a task's Completed, is filled in by the CRM.
-const showable = () => state.fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name));
+const showable = (fields = state.fields) => fields.filter(f => !f.is_virtual && !HIDDEN.has(f.name));
 const editable = () => showable().filter(f => !f.is_read_only);
 const labelOf = name => (state.fields.find(f => f.name === name) || { label:name }).label;
 const options = (pairs, value) => {
@@ -2074,12 +2076,15 @@ function taskInput(field, value, name, changed) {
   return { control, read: () => control.value.trim() && NUMBERS.includes(field.type) ? Number(control.value) : control.value.trim() };
 }
 // newTask opens an empty task in the side panel, linked to the row it was asked from: a contact and its account, or an
-// account. Nothing is stored until Save. A task already being typed is never replaced.
+// account. It shows the fields that show as columns on the Tasks tab, in that order, and any other that must be filled in.
+// Nothing is stored until Save. A task already being typed is never replaced.
 let taskAsks = 0;
 async function newTask(record, opener) {
   const ask = ++taskAsks, tab = state.tab;
   const typing = () => showsPanel("task") && $("taskform")?.dataset.changed;
-  const keep = () => { say("Save or close the task you are typing first", true); $("taskform").querySelector("input").focus(); };
+  // The cursor goes to the first field that must still be filled in.
+  const start = () => (form => form.querySelector(":required:invalid") || form.querySelector("input, textarea") || $("tasksave"))($("taskform")).focus();
+  const keep = () => { say("Save or close the task you are typing first", true); start(); };
   if (typing()) return keep();
   const fields = await api("GET", "/metadata/objects/tasks/fields");
   if (ask !== taskAsks || tab !== state.tab) return; // a later click won
@@ -2087,7 +2092,7 @@ async function newTask(record, opener) {
   const from = tab === "contacts" ? { contact_id:[record.id, rowName(record)], account_id:[record.fields.account_id, record.fields.account_name] }
     : { account_id:[record.id, rowName(record)] };
   const changed = () => form.dataset.changed = "yes";
-  const inputs = fields.filter(f => !f.is_virtual && !f.is_read_only && !HIDDEN.has(f.name) &&
+  const inputs = layout("tasks", fields, VIEWS.todo.off, true).filter(f => !f.related && !f.stamp && !f.is_read_only &&
     (f.type !== "link" || state.objects.some(o => o.name === f.link_entity))).map(f => {
     const [value, name] = from[f.name] || [f.type === "link" ? null : f.default_value];
     return { field:f, ...taskInput(f, value, name || value, changed) };
@@ -2100,11 +2105,10 @@ async function newTask(record, opener) {
     save.disabled = true;
     wrong.textContent = "";
     try {
-      const task = {};
-      for (const { field, read } of inputs) {
-        const value = read();
-        if (value !== "" && value !== null && value !== undefined) task[field.name] = value;
-      }
+      // A link whose column is hidden is saved from the row all the same.
+      const task = Object.fromEntries(Object.entries(from).map(([name, [id]]) => [name, id]));
+      for (const { field, read } of inputs) task[field.name] = read();
+      for (const name in task) if (task[name] === "" || task[name] == null) delete task[name];
       await api("POST", "/data/tasks/records", task);
       if (form.isConnected) { $("panel").hidden = true; back(); }
       say("Task added for " + rowName(record));
@@ -2114,9 +2118,9 @@ async function newTask(record, opener) {
     const label = field.label + (field.is_required ? " *" : "");
     return field.type === "bool" ? el("label", { className:"tick" }, control, label) : row(label, control);
   }), wrong, el("div", {}, save));
-  panel("task", "New task", form);
+  panel("task", "New task for " + rowName(record), form);
   $("panel").scrollTo(0, 0);
-  form.querySelector("input")?.focus();
+  start();
 }
 
 // --- emails -----------------------------------------------------------------
