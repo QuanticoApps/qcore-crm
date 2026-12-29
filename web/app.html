@@ -68,7 +68,6 @@
   td > input[type=date] { height:29px; padding-top:0; padding-bottom:0; } /* a date made its row taller too */
   .timed { display:flex; align-items:center; padding-right:8px; color:#667; }
   .timed input { height:29px; border:0; border-radius:0; background:transparent; color:var(--ink); }
-  .logs { display:block; white-space:nowrap; }
   .timed .link { white-space:nowrap; font-size:12px; }
   #dialog .timed input { width:auto; border:1px solid var(--line); border-radius:6px; margin-right:6px; }
   /* A note stays one line in its row. Its whole text shows in #peek while the pointer is on it,
@@ -597,9 +596,7 @@ const RELATED = { accounts: ["~contacts.account_id"] };
 // The column on Contacts and Accounts whose button starts a task for the row: see newTask. Like a related list it is no
 // field: nothing is stored in it.
 const ADD_TASK = { name:"~addtask", label:"Add task", addsTask:true };
-// The column on Contacts whose button records a LinkedIn message as sent: see logCell. It adds a task too, a finished one.
-const LINKEDIN = { name:"~linkedin", label:"LinkedIn", addsTask:true, logs:true };
-const taskColumn = (tab = state.tab) => tab === "contacts" ? [ADD_TASK, LINKEDIN] : tab === "accounts" ? [ADD_TASK] : [];
+const taskColumn = (tab = state.tab) => tab === "contacts" || tab === "accounts" ? [ADD_TASK] : [];
 const rowName = record => record.fields.name || [record.fields.first_name, record.fields.last_name].filter(Boolean).join(" ") || record.id;
 
 function drawTabs() {
@@ -760,7 +757,7 @@ function layout(tab, fields, off = [], needed = false) {
   shown = shown.concat(lists.filter(l => picked.includes(l.name) || (RELATED[tab] || []).includes(l.name)));
   shown = shown.concat(STAMPS.filter(f => f.name !== "updated_by" || picked.includes(f.name)));
   shown = taskColumn(tab).concat(shown);
-  // A column with no place in the saved order goes last, but Add task and LinkedIn go first, where they are seen without scrolling.
+  // A column with no place in the saved order goes last, but Add task goes first, where it is seen without scrolling.
   const place = f => order.includes(f.name) ? order.indexOf(f.name) : f.addsTask ? -1 : order.length;
   const must = needed ? usable.filter(f => f.is_required) : [];
   const rest = shown.filter(f => !hidden.includes(f.name));
@@ -852,7 +849,7 @@ function drawGrid(needed) {
     ...fields.map(heading), el("th"));
   const body = el("tbody", {}, ...state.records.map((record, i) => el("tr", {},
     el("td", { className:"num", textContent: (state.page - 1) * 50 + i + 1 }),
-    ...fields.map(f => el("td", {}, f.logs ? logCell(record) : f.addsTask ? addTask(record) : f.related ? list(f, record) : editor(f, record.fields[f.name], record.fields[linkName(f.name)],
+    ...fields.map(f => el("td", {}, f.addsTask ? addTask(record) : f.related ? list(f, record) : editor(f, record.fields[f.name], record.fields[linkName(f.name)],
       guard(async value => {
         let saved;
         try {
@@ -1369,7 +1366,7 @@ function redrawPanel() {
   if (showsPanel("columns")) drawColumns();
 }
 const fieldLine = f => el("div", {}, el("strong", { textContent:f.label }), el("br"),
-  el("small", { textContent: f.logs ? "Button · records a LinkedIn message you sent" : f.addsTask ? "Button · starts a task for the row" : f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_read_only ? " · filled in by the CRM" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
+  el("small", { textContent: f.addsTask ? "Button · starts a task for the row" : f.related ? "Related list · opens the " + f.label.toLowerCase() + " linked to the row" : kindName(f.type) + (f.is_required ? " · must be filled in" : "") + (f.is_read_only ? " · filled in by the CRM" : "") + (f.is_custom ? " · added by you" : "") + " · " + f.name }));
 async function deleteField(f) {
   await api("DELETE", fieldsPath() + "/" + f.name);
   forget(state.tab, f.name);
@@ -2080,10 +2077,9 @@ function taskInput(field, value, name, changed) {
 }
 // newTask opens an empty task in the side panel, linked to the row it was asked from: a contact and its account, or an
 // account. It shows the fields that show as columns on the Tasks tab, in that order, and any other that must be filled in.
-// Nothing is stored until Save. A task already being typed is never replaced. given is what to fill in besides the links,
-// and why is what to say is still missing.
+// Nothing is stored until Save. A task already being typed is never replaced.
 let taskAsks = 0;
-async function newTask(record, opener, given = {}, why = "") {
+async function newTask(record, opener) {
   const ask = ++taskAsks, tab = state.tab;
   const typing = () => showsPanel("task") && $("taskform")?.dataset.changed;
   // The cursor goes to the first field that must still be filled in.
@@ -2098,10 +2094,10 @@ async function newTask(record, opener, given = {}, why = "") {
   const changed = () => form.dataset.changed = "yes";
   const inputs = layout("tasks", fields, VIEWS.todo.off, true).filter(f => !f.related && !f.stamp && !f.is_read_only &&
     (f.type !== "link" || state.objects.some(o => o.name === f.link_entity))).map(f => {
-    const [value, name] = from[f.name] || [given[f.name] ?? (f.type === "link" ? null : f.default_value)];
+    const [value, name] = from[f.name] || [f.type === "link" ? null : f.default_value];
     return { field:f, ...taskInput(f, value, name || value, changed) };
   });
-  const wrong = el("div", { className:"wrong", role:"alert", textContent:why });
+  const wrong = el("div", { className:"wrong", role:"alert" });
   const save = el("button", { className:"primary", id:"tasksave", textContent:"Save" });
   const back = () => { if (opener.isConnected) opener.focus(); };
   const form = el("form", { id:"taskform", className:"stack", oninput:changed, onsubmit: async e => {
@@ -2109,8 +2105,8 @@ async function newTask(record, opener, given = {}, why = "") {
     save.disabled = true;
     wrong.textContent = "";
     try {
-      // A link whose column is hidden is saved from the row all the same, and so is what was given.
-      const task = { ...given, ...Object.fromEntries(Object.entries(from).map(([name, [id]]) => [name, id])) };
+      // A link whose column is hidden is saved from the row all the same.
+      const task = Object.fromEntries(Object.entries(from).map(([name, [id]]) => [name, id]));
       for (const { field, read } of inputs) task[field.name] = read();
       for (const name in task) if (task[name] === "" || task[name] == null) delete task[name];
       await api("POST", "/data/tasks/records", task);
@@ -2125,43 +2121,6 @@ async function newTask(record, opener, given = {}, why = "") {
   panel("task", "New task for " + rowName(record), form);
   $("panel").scrollTo(0, 0);
   start();
-}
-
-// logCell is a contact's LinkedIn cell. Its button records that a message was sent, as a finished task: nothing is sent, and
-// LinkedIn is never contacted. The subject is what See all finds the records by. A record the CRM refuses, as when Tasks has
-// a field that must be filled in, opens in the side panel to be finished there.
-const SENT = "LinkedIn message sent";
-function logCell(record) {
-  const who = rowName(record), note = el("span");
-  let resting = false; // a double click records one message
-  const log = el("button", { type:"button", className:"link", textContent:"Log message",
-    ariaLabel:"Log a LinkedIn message sent to " + who, title:"Record that you sent " + who + " a LinkedIn message. Nothing is sent",
-    onclick: guard(async () => {
-      if (resting) return;
-      resting = true;
-      const task = { name:SENT, type:"Task", status:"Completed" };
-      try {
-        const made = await api("POST", "/data/tasks/records", { ...task, contact_id:record.id,
-          ...(record.fields.account_id && { account_id:record.fields.account_id }) });
-        const undo = el("button", { type:"button", className:"link", textContent:"Undo", ariaLabel:"Undo the LinkedIn message logged for " + who,
-          onclick: guard(async () => {
-            undo.disabled = true;
-            try { await api("DELETE", "/data/tasks/records/" + encodeURIComponent(made.id)); }
-            catch (error) { undo.disabled = false; throw error; }
-            if (undo.isConnected) { note.replaceChildren(); log.focus(); }
-            say("Removed the LinkedIn message logged for " + who);
-          }) });
-        note.replaceChildren(" ✓ " + inZone(made.fields.completed_at, { month:"short", day:"numeric" }) + " ", undo);
-        say("LinkedIn message logged for " + who);
-      } catch (error) {
-        if (error.status !== 400 && error.status !== 422) throw error;
-        await newTask(record, log, task, error.message);
-      } finally { setTimeout(() => resting = false, 1000); }
-    }) });
-  return el("span", { className:"logs" }, log, el("button", { type:"button", className:"link", textContent:"See all",
-    ariaLabel:"See the LinkedIn messages logged for " + who, title:"The LinkedIn messages logged for " + who,
-    onclick: guard(() => openTab("tasks", [{ field:"contact_id", value:record.id, text:"Contact: " + who },
-      { field:"name", value:SENT, text:"Subject: " + SENT }])) }), note);
 }
 
 // --- emails -----------------------------------------------------------------
