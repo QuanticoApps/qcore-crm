@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fails when the program differs from the main line on GitHub, as last fetched,
-# and the version number is not higher than the one there. See docs/change-it.md.
+# and the version number is not higher than any it has had. The one way back to a
+# lower number is to be exactly the program that had it. See docs/change-it.md.
 #   OWN_COPY=1   leaves the check out, for a copy that is changed for its owner only
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,12 +18,22 @@ changed=$(git diff --name-only "$base" -- "${program[@]}"; git ls-files --others
 
 first() { sed -n '1s/ .*//p'; }
 here=$(first <"$LIST")
-there=$(git show "origin/main:$LIST" 2>/dev/null | first) || there=0 # the main line had no number yet
 case "$here" in ''|*[!0-9]*) echo "FAIL: the first line of $LIST does not start with a number and a space"; exit 1 ;; esac
-if [ "$here" -le "$there" ]; then
-  echo "FAIL: the program changed, but its version number is $here and the main line has $there."
-  echo "Add a line with the number $((there + 1)) and what changed at the top of $LIST. Changed:"
-  echo "$changed" | sed 's/^/  /'
-  exit 1
+# The highest number the main line ever had, and the last change there that had the number here.
+top=0 same=""
+for change in $(git log --full-history --format=%H origin/main -- "$LIST"); do
+  there=$(git show "$change:$LIST" 2>/dev/null | first) || there=""
+  case "$there" in ''|*[!0-9]*) continue ;; esac
+  [ "$there" -le "$top" ] || top=$there
+  [ "$there" != "$here" ] || same=${same:-$change}
+done
+[ "$here" -le "$top" ] || { echo "version $here is higher than $top, the highest the main line has had ($(git log -1 --format=%h origin/main))"; exit 0; }
+if [ -n "$same" ] && git diff --quiet "$same" -- "${program[@]}" && [ -z "$(git ls-files --others --exclude-standard -- "${program[@]}")" ]; then
+  echo "the program is exactly version $here again ($(git log -1 --format=%h "$same")), so it has that number"
+  exit 0
 fi
-echo "version $here is higher than $there on the main line ($(git log -1 --format=%h origin/main))"
+echo "FAIL: the program changed, but its version number is $here and the main line has had $top."
+echo "Add a line with the number $((top + 1)) and what changed at the top of $LIST."
+echo "The list has no gaps: a number that was taken back gets its line again, saying so. Changed:"
+echo "$changed" | sed 's/^/  /'
+exit 1
